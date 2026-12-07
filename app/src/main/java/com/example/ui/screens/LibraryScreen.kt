@@ -315,16 +315,32 @@ private fun LibraryBookCard(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .width(76.dp)
+                            .height(112.dp)
+                            .clip(RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 12.dp, bottomEnd = 12.dp))
+                            .background(ext.goldContainer)
+                            .border(1.dp, ext.goldAccent.copy(alpha = 0.55f), RoundedCornerShape(topStart = 5.dp, bottomStart = 5.dp, topEnd = 12.dp, bottomEnd = 12.dp)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = sourceIcon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(7.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().weight(1f).border(1.dp, ext.goldAccent.copy(alpha = 0.45f), RoundedCornerShape(5.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = sourceIcon,
+                                    contentDescription = null,
+                                    tint = ext.goldAccent,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(5.dp))
+                            Box(Modifier.fillMaxWidth().height(2.dp).background(ext.goldAccent.copy(alpha = 0.55f)))
+                        }
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
