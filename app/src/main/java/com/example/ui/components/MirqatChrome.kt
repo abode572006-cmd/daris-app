@@ -58,6 +58,14 @@ import com.example.ui.theme.AmiriFontFamily
 import com.example.ui.theme.MirqatTheme
 import com.example.ui.viewmodel.MainNavTab
 
+private fun tabIcons(tab: MainNavTab): Pair<ImageVector, ImageVector> = when (tab) {
+    MainNavTab.HOME -> Icons.Filled.Home to Icons.Outlined.Home
+    MainNavTab.LIBRARY -> Icons.AutoMirrored.Filled.MenuBook to Icons.Outlined.BookmarkBorder
+    MainNavTab.ENCYCLOPEDIA -> Icons.Filled.AutoStories to Icons.Outlined.AutoStories
+    MainNavTab.QUIZZES -> Icons.Filled.Quiz to Icons.Outlined.Quiz
+    MainNavTab.SETTINGS -> Icons.Filled.Settings to Icons.Outlined.Settings
+}
+
 @Composable
 fun MirqatSidebar(
     activeTab: MainNavTab,
