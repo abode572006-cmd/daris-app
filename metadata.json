@@ -1,0 +1,6 @@
+{
+  "name": "مِرقاة",
+  "description": "بيئة دراسة ومطالعة واستنباط للتابلت بالوضع الأفقي مع جولات القراءة والمساعد المعرفي الذكي والموسوعة والتكرار المتباعد.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
