@@ -68,112 +68,42 @@ fun MirqatSidebar(
 ) {
     val ext = MirqatTheme.extended
     Surface(
-        modifier = modifier
-            .width(216.dp)
-            .fillMaxHeight(),
+        modifier = modifier.width(78.dp).fillMaxHeight(),
         color = ext.sidebarBackground,
         contentColor = ext.sidebarOnBackground
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(horizontal = 14.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxHeight().padding(horizontal = 7.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Column {
-                // Brand Header
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_mirqat_logo_1796670573516),
-                        contentDescription = "شعار مِرقاة",
-                        modifier = Modifier
-                            .size(44.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "مِرقاة",
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = AmiriFontFamily,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = ext.sidebarOnBackground
-                        )
-                        Text(
-                            text = "محراب المطالعة",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.sidebarMuted
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(18.dp))
-                HorizontalDivider(color = ext.sidebarSurface, thickness = 1.dp)
-                Spacer(modifier = Modifier.height(14.dp))
-
-                MainNavTab.entries.forEach { tab ->
-                    val selected = tab == activeTab
-                    val (selectedIcon, unselectedIcon) = tabIcons(tab)
-                    SidebarNavItem(
-                        title = tab.titleAr,
-                        icon = if (selected) selectedIcon else unselectedIcon,
-                        selected = selected,
-                        badgeCount = if (tab == MainNavTab.QUIZZES && dueReviewsCount > 0) dueReviewsCount else 0,
-                        testTag = "sidebar_tab_${tab.name.lowercase()}",
-                        onClick = { onSelectTab(tab) }
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                }
+            Image(
+                painter = painterResource(id = R.drawable.ic_mirqat_logo_1796670573516),
+                contentDescription = "شعار مِرقاة",
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp))
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            MainNavTab.entries.forEach { tab ->
+                SidebarNavItem(
+                    title = tab.titleAr,
+                    icon = if (tab == activeTab) tabIcons(tab).first else tabIcons(tab).second,
+                    selected = tab == activeTab,
+                    badgeCount = if (tab == MainNavTab.QUIZZES) dueReviewsCount else 0,
+                    testTag = "sidebar_tab_${tab.name.lowercase()}",
+                    onClick = { onSelectTab(tab) }
+                )
             }
-
-            // Bottom subtle AI status pill
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = ext.sidebarSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onSelectTab(MainNavTab.SETTINGS) }
-                    .testTag("sidebar_connection_status")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val dotColor = when (connectionState) {
+            Spacer(modifier = Modifier.weight(1f))
+            Box(
+                modifier = Modifier.size(9.dp).clip(CircleShape).background(
+                    when (connectionState) {
                         ConnectionState.READY -> ext.success
                         ConnectionState.TESTING -> ext.goldAccent
                         ConnectionState.UNCONFIGURED -> ext.warning
                         ConnectionState.ERROR -> MaterialTheme.colorScheme.error
                     }
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "المساعد الذكي",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = ext.sidebarOnBackground
-                        )
-                        Text(
-                            text = connectionState.labelAr,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = ext.sidebarMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
+                )
+            )
         }
     }
 }
@@ -188,68 +118,32 @@ private fun SidebarNavItem(
     onClick: () -> Unit
 ) {
     val ext = MirqatTheme.extended
-    val bgColor = if (selected) ext.sidebarSurface else ext.sidebarBackground
-    val contentColor = if (selected) ext.sidebarActiveIndicator else ext.sidebarMuted
-    val textColor = if (selected) ext.sidebarOnBackground else ext.sidebarMuted
-
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(14.dp))
-            .background(bgColor)
-            .then(
-                if (selected) Modifier.border(
-                    width = 1.dp,
-                    color = ext.sidebarActiveIndicator.copy(alpha = 0.35f),
-                    shape = RoundedCornerShape(14.dp)
-                ) else Modifier
-            )
+    Column(
+        modifier = Modifier.fillMaxWidth().height(67.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (selected) ext.sidebarSurface else ext.sidebarBackground)
+            .then(if (selected) Modifier.border(1.dp, ext.sidebarActiveIndicator.copy(alpha = 0.4f), RoundedCornerShape(12.dp)) else Modifier)
             .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 11.dp)
+            .padding(vertical = 7.dp)
             .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = title,
-            tint = contentColor,
-            modifier = Modifier.size(21.dp)
-        )
-        Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            color = textColor,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        if (badgeCount > 0) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(ext.sidebarActiveIndicator)
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = badgeCount.toString(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ext.sidebarBackground,
-                    fontWeight = FontWeight.Bold
-                )
+        Box(contentAlignment = Alignment.TopEnd) {
+            Icon(icon, contentDescription = title, tint = if (selected) ext.sidebarActiveIndicator else ext.sidebarMuted, modifier = Modifier.size(22.dp))
+            if (badgeCount > 0) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(ext.warning))
             }
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (selected) ext.sidebarOnBackground else ext.sidebarMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Clip
+        )
     }
-}
-
-private fun tabIcons(tab: MainNavTab): Pair<ImageVector, ImageVector> = when (tab) {
-    MainNavTab.HOME -> Icons.Filled.Home to Icons.Outlined.Home
-    MainNavTab.LIBRARY -> Icons.Filled.AutoStories to Icons.Outlined.AutoStories
-    MainNavTab.ENCYCLOPEDIA -> Icons.Filled.Bookmark to Icons.Outlined.BookmarkBorder
-    MainNavTab.QUIZZES -> Icons.Filled.Quiz to Icons.Outlined.Quiz
-    MainNavTab.SETTINGS -> Icons.Filled.Settings to Icons.Outlined.Settings
 }
 
 @Composable
