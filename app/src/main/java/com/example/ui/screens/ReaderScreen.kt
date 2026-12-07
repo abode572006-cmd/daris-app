@@ -618,20 +618,24 @@ private fun AiCognitivePanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ext.paperElevated)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .background(ext.sidebarBackground)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ext.goldAccent)
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ext.sidebarActiveIndicator)
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
-                        Text("المساعد المعرفي الذكي", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "المساعد المعرفي الذكي",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ext.sidebarOnBackground
+                        )
                         Text(
                             "مرتبط بالجولة ${book.currentRound} (ص $roundStart - $roundEnd)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = ext.sidebarMuted
                         )
                     }
                 }
