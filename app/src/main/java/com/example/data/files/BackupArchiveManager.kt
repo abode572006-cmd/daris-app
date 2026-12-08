@@ -104,6 +104,9 @@ object BackupArchiveManager {
             }
 
             val raw = backupJson ?: error("لا يحتوي الملف على بيانات النسخة الاحتياطية.")
+            BackupJsonManager.importFromJson(raw).getOrElse {
+                error("بيانات النسخة الاحتياطية غير صالحة: ${it.localizedMessage}")
+            }
             val root = JSONObject(raw)
             val books = root.optJSONArray("books")
                 ?: error("النسخة الاحتياطية لا تحتوي قائمة الكتب.")
