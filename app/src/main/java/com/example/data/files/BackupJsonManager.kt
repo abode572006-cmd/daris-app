@@ -243,7 +243,47 @@ object BackupJsonManager {
             )
         }
 
-        MirqatBackupData(folders, books, pages, notes, quizzes, logs)
+        val backup = MirqatBackupData(folders, books, pages, notes, quizzes, logs)
+
+        // Validate relationships and ranges before the repository replaces live data.
+        val folderIds = folders.map { it.id }
+        val bookIds = books.map { it.id }
+        require(folderIds.all { it > 0 } && folderIds.distinct().size == folderIds.size) {
+            "تحتوي النسخة على معرّفات مجلدات غير صالحة أو مكررة."
+        }
+        require(bookIds.all { it > 0 } && bookIds.distinct().size == bookIds.size) {
+            "تحتوي النسخة على معرّفات كتب غير صالحة أو مكررة."
+        }
+        require(books.all { book ->
+            book.title.isNotBlank() &&
+                book.totalPages > 0 &&
+                book.currentPage in 1..book.totalPages &&
+                book.roundLength > 0 &&
+                book.completedRounds in 0..book.totalRounds &&
+                (book.folderId == null || book.folderId in folderIds)
+        }) {
+            "تحتوي النسخة على بيانات كتاب أو تصنيف غير متسقة."
+        }
+        require(pages.all { it.bookId in bookIds && it.pageNumber > 0 }) {
+            "تحتوي النسخة على صفحات مرتبطة بكتب غير موجودة أو بأرقام غير صالحة."
+        }
+        require(notes.all { it.bookId == null || it.bookId in bookIds }) {
+            "تحتوي النسخة على فوائد أو ملاحظات مرتبطة بكتب غير موجودة."
+        }
+        require(quizzes.all { quiz ->
+            val optionCount = quiz.optionsJoined.split("\\n||\\n").count { it.isNotBlank() }
+            quiz.bookId in bookIds &&
+                quiz.question.isNotBlank() &&
+                optionCount >= 2 &&
+                quiz.correctIndex in 0 until optionCount
+        }) {
+            "تحتوي النسخة على أسئلة اختبار غير مكتملة أو مرتبطة بكتب غير موجودة."
+        }
+        require(logs.all { it.dateKey.isNotBlank() }) {
+            "تحتوي النسخة على سجل إنجاز بتاريخ غير صالح."
+        }
+
+        backup
     }
 
     fun exportEncyclopediaMarkdown(entries: List<NoteEntryEntity>): String {
