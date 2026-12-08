@@ -1,0 +1,136 @@
+package com.example.data.files
+
+import android.content.Context
+import android.net.Uri
+import org.json.JSONObject
+import java.io.File
+import java.io.FileInputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
+
+/**
+ * Portable backup archive: database JSON plus the actual imported documents.
+ * Archive paths are relative and are never trusted as filesystem destinations.
+ */
+object BackupArchiveManager {
+    private const val JSON_ENTRY = "backup.json"
+    private const val ASSET_PREFIX = "assets/books/"
+    private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
+
+    fun export(context: Context, uri: Uri, rawJson: String) {
+        val root = JSONObject(rawJson)
+        val books = root.getJSONArray("books")
+        val assets = mutableListOf<Pair<String, File>>()
+
+        for (index in 0 until books.length()) {
+            val book = books.getJSONObject(index)
+            if (book.isNull("localFilePath")) continue
+            val source = File(book.getString("localFilePath"))
+            require(source.isFile && source.canRead()) {
+                "تعذر العثور على ملف الكتاب «${book.optString("title")}». لم تُنشأ نسخة ناقصة."
+            }
+            val entryName = ASSET_PREFIX + book.getLong("id") + "_" +
+                source.name.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+            book.put("localFilePath", entryName)
+            assets += entryName to source
+        }
+
+        val output = context.contentResolver.openOutputStream(uri)
+            ?: error("تعذر فتح ملف النسخة الاحتياطية للحفظ.")
+        ZipOutputStream(output.buffered()).use { zip ->
+            zip.putNextEntry(ZipEntry(JSON_ENTRY))
+            zip.write(root.toString(2).toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+            assets.forEach { (entryName, file) ->
+                zip.putNextEntry(ZipEntry(entryName))
+                FileInputStream(file).use { input -> input.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+    }
+
+    fun import(context: Context, uri: Uri): String {
+        val staging = File(context.cacheDir, "mirqat-restore-${System.currentTimeMillis()}")
+        require(staging.mkdirs()) { "تعذر تجهيز مساحة استعادة النسخة." }
+        try {
+            var totalBytes = 0L
+            var backupJson: String? = null
+            ZipInputStream((context.contentResolver.openInputStream(uri)
+                ?: error("تعذر قراءة ملف النسخة الاحتياطية.")).buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    require(!entry.isDirectory) { "يحتوي ملف النسخة على مجلد غير متوقع." }
+                    val name = entry.name
+                    require(!name.startsWith("/") && !name.contains("..") &&
+                        !name.contains("\\\\") && !name.contains(":")) {
+                        "مسار ملف غير آمن داخل النسخة الاحتياطية."
+                    }
+                    if (name == JSON_ENTRY) {
+                        require(backupJson == null) { "ملف النسخة يحتوي بيانات مكررة." }
+                        val bytes = zip.readBytes()
+                        totalBytes += bytes.size
+                        backupJson = bytes.toString(Charsets.UTF_8)
+                    } else if (name.startsWith(ASSET_PREFIX)) {
+                        val relative = name.removePrefix(ASSET_PREFIX)
+                        require(relative.isNotBlank() && '/' !in relative) {
+                            "مسار ملف كتاب غير صالح داخل النسخة."
+                        }
+                        val target = File(staging, relative)
+                        val count = target.outputStream().buffered().use { out ->
+                            val buffer = ByteArray(8192)
+                            var copied = 0L
+                            while (true) {
+                                val read = zip.read(buffer)
+                                if (read < 0) break
+                                copied += read
+                                totalBytes += read
+                                require(totalBytes <= MAX_ARCHIVE_BYTES) {
+                                    "حجم النسخة الاحتياطية يتجاوز الحد المسموح."
+                                }
+                                out.write(buffer, 0, read)
+                            }
+                            copied
+                        }
+                        require(count > 0L) { "أحد ملفات الكتب داخل النسخة فارغ." }
+                    } else {
+                        error("يحتوي ملف النسخة على عنصر غير معروف: $name")
+                    }
+                    require(totalBytes <= MAX_ARCHIVE_BYTES) {
+                        "حجم النسخة الاحتياطية يتجاوز الحد المسموح."
+                    }
+                    zip.closeEntry()
+                }
+            }
+
+            val raw = backupJson ?: error("لا يحتوي الملف على بيانات النسخة الاحتياطية.")
+            val root = JSONObject(raw)
+            val books = root.optJSONArray("books")
+                ?: error("النسخة الاحتياطية لا تحتوي قائمة الكتب.")
+            val booksDir = File(context.filesDir, "books").apply { mkdirs() }
+
+            for (index in 0 until books.length()) {
+                val book = books.getJSONObject(index)
+                if (book.isNull("localFilePath")) continue
+                val archivePath = book.getString("localFilePath")
+                require(archivePath.startsWith(ASSET_PREFIX)) {
+                    "ملف كتاب مفقود من الأرشيف: ${book.optString("title")}"
+                }
+                val relative = archivePath.removePrefix(ASSET_PREFIX)
+                require(relative.isNotBlank() && '/' !in relative && !relative.contains("..")) {
+                    "مسار ملف كتاب غير صالح."
+                }
+                val source = File(staging, relative)
+                require(source.isFile && source.length() > 0L) {
+                    "لم يُعثر على ملف الكتاب «${book.optString("title")}» داخل النسخة."
+                }
+                val destination = File(booksDir, "restored_${book.getLong("id")}_${source.name}")
+                source.copyTo(destination, overwrite = true)
+                book.put("localFilePath", destination.absolutePath)
+            }
+            return root.toString()
+        } finally {
+            staging.deleteRecursively()
+        }
+    }
+}
