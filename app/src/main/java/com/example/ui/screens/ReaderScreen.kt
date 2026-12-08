@@ -180,6 +180,12 @@ fun ReaderScreen(
     val pagesByNumber = remember(pages) { pages.associateBy { it.pageNumber } }
     val currentPageObj = pagesByNumber[book.currentPage]
     val currentPageText = currentPageObj?.textContent.orEmpty()
+    val currentPagePin = bookNotes.firstOrNull {
+        it.entryType == NoteEntryType.PIN.name && it.pageNumber == book.currentPage
+    }
+    val currentRoundEndPage = (book.currentRound * book.roundLength).coerceAtMost(book.totalPages)
+    val canCompleteCurrentRound = book.completedRounds < book.totalRounds &&
+        book.currentPage >= currentRoundEndPage
 
     Column(modifier = modifier.fillMaxSize()) {
         // Adaptive reader header: tap the page to reveal or hide reading controls.
@@ -383,9 +389,6 @@ fun ReaderScreen(
                                         modifier = Modifier.testTag("reader_book_search_button")
                                     ) {
                                         Icon(Icons.Filled.Search, contentDescription = "البحث في الكتاب")
-                                    }
-                                    val currentPagePin = bookNotes.firstOrNull {
-                                        it.entryType == NoteEntryType.PIN.name && it.pageNumber == book.currentPage
                                     }
                                     IconButton(
                                         onClick = {
@@ -662,6 +665,7 @@ fun ReaderScreen(
                         ) {
                             Button(
                                 onClick = onCompleteRound,
+                                enabled = canCompleteCurrentRound,
                                 colors = ButtonDefaults.buttonColors(containerColor = ext.success),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.testTag("reader_complete_round_button")
@@ -683,11 +687,12 @@ fun ReaderScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    onSaveNote(
+                                    if (currentPagePin != null) onDeleteNote(currentPagePin.id)
+                                    else onSaveNote(
                                         book.id,
                                         NoteEntryType.PIN,
                                         "تثبيت عند صفحة ${book.currentPage}",
-                                        currentPageText.take(180).ifBlank { "تثبيت موضع في الجولة ${book.currentRound}" }
+                                        currentPageText.take(180).ifBlank { "علامة مرجعية في صفحة ${book.currentPage}" }
                                     )
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -695,7 +700,7 @@ fun ReaderScreen(
                             ) {
                                 Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("التثبيت")
+                                Text(if (currentPagePin != null) "إزالة التثبيت" else "التثبيت")
                             }
 
                             OutlinedButton(
