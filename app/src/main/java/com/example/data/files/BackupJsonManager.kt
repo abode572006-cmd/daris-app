@@ -122,6 +122,19 @@ object BackupJsonManager {
 
     fun importFromJson(rawJson: String): Result<MirqatBackupData> = runCatching {
         val root = JSONObject(rawJson)
+        require(root.optString("app") == "Mirqat") {
+            "هذا الملف ليس نسخة احتياطية من تطبيق مِرقاة."
+        }
+        val version = root.optInt("version", -1)
+        require(version == 1) {
+            "إصدار النسخة الاحتياطية غير مدعوم: $version"
+        }
+        val requiredCollections = listOf("folders", "books", "pages", "notes", "quizzes", "logs")
+        val missingCollection = requiredCollections.firstOrNull { root.optJSONArray(it) == null }
+        require(missingCollection == null) {
+            "النسخة الاحتياطية ناقصة؛ لا توجد بيانات قسم: $missingCollection"
+        }
+
         val folders = mutableListOf<FolderEntity>()
         val fArr = root.optJSONArray("folders") ?: JSONArray()
         for (i in 0 until fArr.length()) {
