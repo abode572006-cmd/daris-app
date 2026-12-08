@@ -414,8 +414,8 @@ fun ReaderScreen(
                                                     text = currentPageText.ifBlank { "لا يوجد نص مسجل لهذه الصفحة." },
                                                     style = MaterialTheme.typography.bodyLarge.copy(
                                                         fontFamily = AmiriFontFamily,
-                                                        fontSize = (19f * zoomScale).coerceIn(15f, 34f).sp,
-                                                        lineHeight = (33f * zoomScale).coerceIn(26f, 54f).sp
+                                                        fontSize = textFontSizeSp.sp,
+                                                        lineHeight = (textFontSizeSp * 1.72f).coerceIn(24f, 56f).sp
                                                     ),
                                                     color = ext.readingInk,
                                                     modifier = Modifier.fillMaxWidth()
