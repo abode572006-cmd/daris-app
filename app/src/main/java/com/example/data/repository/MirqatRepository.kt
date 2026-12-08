@@ -113,8 +113,12 @@ class MirqatRepository(
 
     suspend fun completeCurrentRound(bookId: Long): Int {
         val book = dao.getBookById(bookId) ?: return 0
+        // Prevent duplicate rewards and premature round completion.
+        if (book.completedRounds >= book.totalRounds) return book.completedRounds
         val currentRound = book.currentRound
-        val nextStart = (currentRound * book.roundLength + 1).coerceAtMost(book.totalPages)
+        val roundEnd = (currentRound * book.roundLength).coerceAtMost(book.totalPages)
+        if (book.currentPage < roundEnd) return book.completedRounds
+        val nextStart = (roundEnd + 1).coerceAtMost(book.totalPages)
         val newCompleted = (book.completedRounds + 1).coerceAtMost(book.totalRounds)
         dao.updateBook(
             book.copy(
@@ -129,7 +133,7 @@ class MirqatRepository(
         // Completing a round must not add those same pages a second time.
         dao.upsertStudyLog(
             existing.copy(
-                roundsCompleted = existing.roundsCompleted + 1,
+                roundsCompleted = (existing.roundsCompleted + 1).coerceAtMost(book.totalRounds),
                 pointsEarned = existing.pointsEarned + 25
             )
         )
