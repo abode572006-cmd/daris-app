@@ -343,6 +343,14 @@ class MirqatViewModel @JvmOverloads constructor(
         }
     }
 
+    fun updateNoteEntry(entry: NoteEntryEntity) {
+        if (entry.content.isBlank()) return
+        viewModelScope.launch {
+            repository.updateNoteEntry(entry)
+            _snackbarMessage.value = "تم تحديث البطاقة بنجاح."
+        }
+    }
+
     fun deleteNoteEntry(noteId: Long) {
         viewModelScope.launch {
             repository.deleteNoteEntry(noteId)
