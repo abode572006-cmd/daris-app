@@ -767,7 +767,8 @@ fun ReaderScreen(
                     modifier = Modifier.fillMaxWidth().height(440.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    items((1..book.totalPages.coerceAtLeast(1)).toList(), key = { it }) { pageNumber ->
+                    items(count = book.totalPages.coerceAtLeast(1), key = { it + 1 }) { pageIndex ->
+                        val pageNumber = pageIndex + 1
                         val pageText = pagesByNumber[pageNumber]?.textContent.orEmpty()
                         Surface(
                             modifier = Modifier.fillMaxWidth()
