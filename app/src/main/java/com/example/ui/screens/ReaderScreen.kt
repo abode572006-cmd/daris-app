@@ -6,7 +6,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -138,6 +137,8 @@ fun ReaderScreen(
     var dialogNoteType by remember { mutableStateOf<NoteEntryType?>(null) }
     var dialogPrefillContent by remember { mutableStateOf("") }
     var dialogTargetEncyclopedia by remember { mutableStateOf(false) }
+    var showPageJumpDialog by remember { mutableStateOf(false) }
+    var pageJumpInput by remember(book.currentPage) { mutableStateOf(book.currentPage.toString()) }
 
     // Load PDF page bitmap when viewing a PDF book
     LaunchedEffect(book.id, book.currentPage, book.localFilePath) {
@@ -471,11 +472,19 @@ fun ReaderScreen(
                                     Text("الصفحة السابقة")
                                 }
 
-                                Text(
-                                    text = "صفحة ${book.currentPage} / ${book.totalPages}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                TextButton(
+                                    onClick = {
+                                        pageJumpInput = book.currentPage.toString()
+                                        showPageJumpDialog = true
+                                    },
+                                    modifier = Modifier.testTag("reader_page_jump_button")
+                                ) {
+                                    Text(
+                                        text = "صفحة ${book.currentPage} / ${book.totalPages}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
 
                                 Button(
                                     onClick = { onGoToPage(book.currentPage + 1) },
@@ -620,6 +629,45 @@ fun ReaderScreen(
                 modifier = Modifier.weight(1f)
             )
         }
+    }
+
+    if (showPageJumpDialog) {
+        AlertDialog(
+            onDismissRequest = { showPageJumpDialog = false },
+            title = { Text("الانتقال إلى صفحة") },
+            text = {
+                OutlinedTextField(
+                    value = pageJumpInput,
+                    onValueChange = { input ->
+                        pageJumpInput = input.filter { it.isDigit() }.take(6)
+                    },
+                    label = { Text("رقم الصفحة (1–${book.totalPages})") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reader_page_jump_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val requestedPage = pageJumpInput.toIntOrNull()
+                        if (requestedPage != null && book.totalPages > 0) {
+                            onGoToPage(requestedPage.coerceIn(1, book.totalPages))
+                            showPageJumpDialog = false
+                        }
+                    },
+                    enabled = pageJumpInput.toIntOrNull() != null && book.totalPages > 0
+                ) {
+                    Text("انتقال")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPageJumpDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 
     dialogNoteType?.let { type ->
