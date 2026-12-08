@@ -92,7 +92,7 @@ interface MirqatDao {
     @Query("SELECT * FROM quiz_questions ORDER BY nextReviewAt ASC, id DESC")
     fun observeAllQuizzes(): Flow<List<QuizQuestionEntity>>
 
-    @Query("SELECT * FROM quiz_questions WHERE bookId = :bookId ORDER BY roundNumber ASC, id ASC")
+    @Query("SELECT * FROM quiz_questions WHERE bookId = :bookId ORDER BY nextReviewAt ASC, roundNumber ASC, id ASC")
     fun observeQuizzesForBook(bookId: Long): Flow<List<QuizQuestionEntity>>
 
     @Query("SELECT * FROM quiz_questions ORDER BY id ASC")
