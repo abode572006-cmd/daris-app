@@ -9,15 +9,22 @@ import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import java.util.UUID
 
 /**
  * Portable backup archive: database JSON plus the actual imported documents.
  * Archive paths are relative and are never trusted as filesystem destinations.
  */
+data class PreparedBackupImport(
+    val json: String,
+    val importedFiles: List<File>
+)
+
 object BackupArchiveManager {
     private const val JSON_ENTRY = "backup.json"
     private const val ASSET_PREFIX = "assets/books/"
     private const val MAX_ARCHIVE_BYTES = 512L * 1024L * 1024L
+    private const val MAX_ARCHIVE_ENTRIES = 10_000
 
     fun export(context: Context, uri: Uri, rawJson: String) {
         val root = JSONObject(rawJson)
@@ -61,22 +68,25 @@ object BackupArchiveManager {
         }
     }
 
-    fun import(context: Context, uri: Uri): String {
-        val staging = File(context.cacheDir, "mirqat-restore-${System.currentTimeMillis()}")
+    fun import(context: Context, uri: Uri): PreparedBackupImport {
+        val staging = File(context.cacheDir, "mirqat-restore-${UUID.randomUUID()}")
         require(staging.mkdirs()) { "تعذر تجهيز مساحة استعادة النسخة." }
         try {
             var totalBytes = 0L
             var backupJson: String? = null
+            var entryCount = 0
             val seenEntries = mutableSetOf<String>()
             ZipInputStream((context.contentResolver.openInputStream(uri)
                 ?: error("تعذر قراءة ملف النسخة الاحتياطية.")).buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
+                    entryCount += 1
+                    require(entryCount <= MAX_ARCHIVE_ENTRIES) { "تحتوي النسخة على عدد ملفات يتجاوز الحد المسموح." }
                     require(!entry.isDirectory) { "يحتوي ملف النسخة على مجلد غير متوقع." }
                     val name = entry.name
                     require(seenEntries.add(name)) { "يحتوي الأرشيف على ملفات مكررة." }
                     require(!name.startsWith("/") && !name.contains("..") &&
-                        !name.contains("\\\\") && !name.contains(":")) {
+                        !name.contains("\\") && !name.contains(":")) {
                         "مسار ملف غير آمن داخل النسخة الاحتياطية."
                     }
                     if (name == JSON_ENTRY) {
@@ -132,30 +142,49 @@ object BackupArchiveManager {
             val root = JSONObject(raw)
             val books = root.optJSONArray("books")
                 ?: error("النسخة الاحتياطية لا تحتوي قائمة الكتب.")
-            val booksDir = File(context.filesDir, "books").apply { mkdirs() }
-
-            for (index in 0 until books.length()) {
-                val book = books.getJSONObject(index)
-                if (book.isNull("localFilePath")) continue
-                val archivePath = book.getString("localFilePath")
-                require(archivePath.startsWith(ASSET_PREFIX)) {
-                    "ملف كتاب مفقود من الأرشيف: ${book.optString("title")}"
-                }
-                val relative = archivePath.removePrefix(ASSET_PREFIX)
-                require(relative.isNotBlank() && '/' !in relative && !relative.contains("..")) {
-                    "مسار ملف كتاب غير صالح."
-                }
-                val source = File(staging, relative)
-                require(source.isFile && source.length() > 0L) {
-                    "لم يُعثر على ملف الكتاب «${book.optString("title")}» داخل النسخة."
-                }
-                val destination = File(booksDir, "restored_${book.getLong("id")}_${source.name}")
-                source.copyTo(destination, overwrite = true)
-                book.put("localFilePath", destination.absolutePath)
+            val booksDir = File(context.filesDir, "books")
+            require((booksDir.isDirectory || booksDir.mkdirs()) && booksDir.canWrite()) {
+                "تعذر تجهيز مجلد ملفات الكتب للاستعادة."
             }
-            return root.toString()
+            val importedFiles = mutableListOf<File>()
+            try {
+                for (index in 0 until books.length()) {
+                    val book = books.getJSONObject(index)
+                    if (book.isNull("localFilePath")) {
+                        require(book.optString("sourceType") == "BUILTIN") {
+                            "الكتاب «${book.optString("title")}» لا يحتوي على ملفه المحلي."
+                        }
+                        continue
+                    }
+                    val archivePath = book.getString("localFilePath")
+                    require(archivePath.startsWith(ASSET_PREFIX)) {
+                        "ملف كتاب مفقود من الأرشيف: ${book.optString("title")}"
+                    }
+                    val relative = archivePath.removePrefix(ASSET_PREFIX)
+                    require(relative.isNotBlank() && '/' !in relative && '\\' !in relative && !relative.contains("..")) {
+                        "مسار ملف كتاب غير صالح."
+                    }
+                    val source = File(staging, relative)
+                    require(source.isFile && source.length() > 0L) {
+                        "لم يُعثر على ملف الكتاب «${book.optString("title")}» داخل النسخة."
+                    }
+                    val destination = File(booksDir, "restored_${UUID.randomUUID()}_${source.name}")
+                    source.copyTo(destination, overwrite = false)
+                    importedFiles += destination
+                    book.put("localFilePath", destination.absolutePath)
+                }
+                return PreparedBackupImport(root.toString(), importedFiles.toList())
+            } catch (error: Exception) {
+                importedFiles.forEach { it.delete() }
+                throw error
+            }
         } finally {
             staging.deleteRecursively()
         }
     }
+
+    fun rollbackImportedFiles(importedFiles: List<File>) {
+        importedFiles.forEach { it.delete() }
+    }
+
 }
