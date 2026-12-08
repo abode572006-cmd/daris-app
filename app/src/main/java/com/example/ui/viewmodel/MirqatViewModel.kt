@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.files.BackupJsonManager
+import com.example.data.files.BackupArchiveManager
 import com.example.data.files.DocumentImporter
 import com.example.data.files.PdfPageRendererHelper
 import com.example.data.local.BookEntity
@@ -592,11 +593,9 @@ class MirqatViewModel @JvmOverloads constructor(
             try {
                 val json = repository.exportAllBackupJson()
                 withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("تعذر فتح ملف التصدير.")
+                    BackupArchiveManager.export(getApplication(), uri, json)
                 }
-                _snackbarMessage.value = "تم تصدير النسخة الاحتياطية بنجاح."
+                _snackbarMessage.value = "تم تصدير النسخة الاحتياطية مع ملفات الكتب بنجاح."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -609,12 +608,10 @@ class MirqatViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             try {
                 val raw = withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                        input.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: error("تعذر قراءة ملف النسخة الاحتياطية.")
+                    BackupArchiveManager.import(getApplication(), uri)
                 }
                 repository.importAllBackupJson(raw).onSuccess {
-                    _snackbarMessage.value = "تمت استعادة النسخة الاحتياطية بنجاح!"
+                    _snackbarMessage.value = "تمت استعادة البيانات وملفات الكتب بنجاح!"
                 }.onFailure { err ->
                     _snackbarMessage.value = "ملف غير صالح: ${err.localizedMessage}"
                 }
