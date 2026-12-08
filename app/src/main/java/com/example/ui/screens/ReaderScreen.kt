@@ -108,6 +108,12 @@ private enum class PdfFitMode(val labelAr: String) {
     PAGE("ملاءمة الصفحة")
 }
 
+private enum class TextPaperMode(val labelAr: String) {
+    CARD("ورقي"),
+    SOFT("هادئ"),
+    DARK("داكن")
+}
+
 @Composable
 fun ReaderScreen(
     book: BookEntity,
@@ -140,6 +146,8 @@ fun ReaderScreen(
     var pdfPanOffset by remember { mutableStateOf(Offset.Zero) }
     var pdfFitMode by remember { mutableStateOf(PdfFitMode.WIDTH) }
     var textFontSizeSp by remember { mutableFloatStateOf(19f) }
+    var textLineSpacing by remember { mutableFloatStateOf(1.65f) }
+    var textPaperMode by remember { mutableStateOf(TextPaperMode.CARD) }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     var dialogNoteType by remember { mutableStateOf<NoteEntryType?>(null) }
@@ -337,6 +345,27 @@ fun ReaderScreen(
                                         IconButton(onClick = { textFontSizeSp = (textFontSizeSp + 2f).coerceAtMost(32f) }) {
                                             Icon(Icons.Filled.FormatSize, contentDescription = "تكبير الخط", modifier = Modifier.size(23.dp))
                                         }
+                                        IconButton(onClick = { textLineSpacing = (textLineSpacing - 0.1f).coerceAtLeast(1.3f) }) {
+                                            Text("أ−", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        IconButton(onClick = { textLineSpacing = (textLineSpacing + 0.1f).coerceAtMost(2.2f) }) {
+                                            Text("أ+", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        FilterChip(
+                                            selected = textPaperMode == TextPaperMode.CARD,
+                                            onClick = { textPaperMode = TextPaperMode.CARD },
+                                            label = { Text("ورقي", style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                        FilterChip(
+                                            selected = textPaperMode == TextPaperMode.SOFT,
+                                            onClick = { textPaperMode = TextPaperMode.SOFT },
+                                            label = { Text("هادئ", style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                        FilterChip(
+                                            selected = textPaperMode == TextPaperMode.DARK,
+                                            onClick = { textPaperMode = TextPaperMode.DARK },
+                                            label = { Text("داكن", style = MaterialTheme.typography.labelSmall) }
+                                        )
                                     }
                                     IconButton(
                                         onClick = {
@@ -415,9 +444,9 @@ fun ReaderScreen(
                                                     style = MaterialTheme.typography.bodyLarge.copy(
                                                         fontFamily = AmiriFontFamily,
                                                         fontSize = textFontSizeSp.sp,
-                                                        lineHeight = (textFontSizeSp * 1.72f).coerceIn(24f, 56f).sp
+                                                        lineHeight = (textFontSizeSp * textLineSpacing).coerceIn(24f, 70f).sp
                                                     ),
-                                                    color = ext.readingInk,
+                                                    color = if (textPaperMode == TextPaperMode.DARK) MaterialTheme.colorScheme.onSurface else ext.readingInk,
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
@@ -448,16 +477,25 @@ fun ReaderScreen(
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    when (textPaperMode) {
+                                                        TextPaperMode.CARD -> ext.paperCard
+                                                        TextPaperMode.SOFT -> ext.paperElevated
+                                                        TextPaperMode.DARK -> MaterialTheme.colorScheme.surface
+                                                    }
+                                                )
                                                 .verticalScroll(rememberScrollState())
+                                                .padding(18.dp)
                                         ) {
                                             Text(
                                                 text = currentPageText.ifBlank { "صفحة فارغة" },
                                                 style = MaterialTheme.typography.bodyLarge.copy(
                                                     fontFamily = AmiriFontFamily,
                                                     fontSize = textFontSizeSp.sp,
-                                                    lineHeight = (textFontSizeSp * 1.65f).sp
+                                                    lineHeight = (textFontSizeSp * textLineSpacing).coerceIn(24f, 70f).sp
                                                 ),
-                                                color = ext.readingInk
+                                                color = if (textPaperMode == TextPaperMode.DARK) MaterialTheme.colorScheme.onSurface else ext.readingInk
                                             )
                                         }
                                     }
