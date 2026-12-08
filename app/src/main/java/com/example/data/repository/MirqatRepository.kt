@@ -89,9 +89,9 @@ class MirqatRepository(
         val book = dao.getBookById(bookId) ?: return
         val clamped = newPage.coerceIn(1, book.totalPages.coerceAtLeast(1))
         val todayKey = StarterSeedData.dateKeyDaysAgo(0)
-        // Count every newly advanced page, including page jumps, without
-        // counting backward navigation as additional reading.
-        val pagesAdvanced = (clamped - book.currentPage).coerceAtLeast(0)
+        // A page jump only records the destination page as viewed; skipped
+        // pages must not be credited as read.
+        val pagesAdvanced = if (clamped > book.currentPage) 1 else 0
         dao.updateBook(book.copy(currentPage = clamped, lastReadAt = System.currentTimeMillis()))
         if (pagesAdvanced > 0) {
             val existing = dao.getStudyLog(todayKey) ?: DailyStudyLogEntity(todayKey)
