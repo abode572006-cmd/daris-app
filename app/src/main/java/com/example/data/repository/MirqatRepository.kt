@@ -125,9 +125,10 @@ class MirqatRepository(
         )
         val todayKey = StarterSeedData.dateKeyDaysAgo(0)
         val existing = dao.getStudyLog(todayKey) ?: DailyStudyLogEntity(todayKey)
+        // Page progress is recorded as the reader advances through pages.
+        // Completing a round must not add those same pages a second time.
         dao.upsertStudyLog(
             existing.copy(
-                pagesRead = existing.pagesRead + book.roundLength,
                 roundsCompleted = existing.roundsCompleted + 1,
                 pointsEarned = existing.pointsEarned + 25
             )
