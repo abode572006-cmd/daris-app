@@ -5,6 +5,7 @@ import android.net.Uri
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.ByteArrayOutputStream
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -66,21 +67,32 @@ object BackupArchiveManager {
         try {
             var totalBytes = 0L
             var backupJson: String? = null
+            val seenEntries = mutableSetOf<String>()
             ZipInputStream((context.contentResolver.openInputStream(uri)
                 ?: error("تعذر قراءة ملف النسخة الاحتياطية.")).buffered()).use { zip ->
                 while (true) {
                     val entry = zip.nextEntry ?: break
                     require(!entry.isDirectory) { "يحتوي ملف النسخة على مجلد غير متوقع." }
                     val name = entry.name
+                    require(seenEntries.add(name)) { "يحتوي الأرشيف على ملفات مكررة." }
                     require(!name.startsWith("/") && !name.contains("..") &&
                         !name.contains("\\\\") && !name.contains(":")) {
                         "مسار ملف غير آمن داخل النسخة الاحتياطية."
                     }
                     if (name == JSON_ENTRY) {
                         require(backupJson == null) { "ملف النسخة يحتوي بيانات مكررة." }
-                        val bytes = zip.readBytes()
-                        totalBytes += bytes.size
-                        backupJson = bytes.toString(Charsets.UTF_8)
+                        val bytes = ByteArrayOutputStream()
+                        val buffer = ByteArray(8192)
+                        while (true) {
+                            val read = zip.read(buffer)
+                            if (read < 0) break
+                            totalBytes += read
+                            require(totalBytes <= MAX_ARCHIVE_BYTES) {
+                                "حجم النسخة الاحتياطية يتجاوز الحد المسموح."
+                            }
+                            bytes.write(buffer, 0, read)
+                        }
+                        backupJson = bytes.toByteArray().toString(Charsets.UTF_8)
                     } else if (name.startsWith(ASSET_PREFIX)) {
                         val relative = name.removePrefix(ASSET_PREFIX)
                         require(relative.isNotBlank() && '/' !in relative) {
