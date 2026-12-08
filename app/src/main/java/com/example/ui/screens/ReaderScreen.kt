@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -127,6 +128,7 @@ fun ReaderScreen(
         )
     }
     var showAiPanel by remember { mutableStateOf(true) }
+    var readerChromeVisible by remember { mutableStateOf(true) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var textFontSizeSp by remember { mutableFloatStateOf(19f) }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -151,7 +153,8 @@ fun ReaderScreen(
     val currentPageText = currentPageObj?.textContent.orEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Book Top Bar + Two Sub-Tabs (القراءة | الفوائد والملاحظات)
+        // Adaptive reader header: tap the page to reveal or hide reading controls.
+        AnimatedVisibility(visible = readerChromeVisible) {
         Surface(
             color = ext.paperCard,
             tonalElevation = 1.dp,
@@ -222,6 +225,7 @@ fun ReaderScreen(
                 HorizontalDivider(color = ext.paperBorder)
             }
         }
+        }
 
         if (readerMainTab == 0) {
             // SPLIT VIEW: Right Half = Book Page | Left Half = AI Cognitive Assistant
@@ -243,7 +247,8 @@ fun ReaderScreen(
                         color = ext.paperCard
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Toolbar: Toggle Original Page / Text File + Zoom / Font Size + Pin
+                            // Contextual page tools are shown only when reader controls are visible.
+                            AnimatedVisibility(visible = readerChromeVisible) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -301,13 +306,15 @@ fun ReaderScreen(
                                     }
                                 }
                             }
-                            HorizontalDivider(color = ext.paperBorder)
+                            }
+                            if (readerChromeVisible) HorizontalDivider(color = ext.paperBorder)
 
                             // Content Area
                             Box(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
+                                    .clickable { readerChromeVisible = !readerChromeVisible }
                                     .padding(18.dp)
                             ) {
                                 if (pageViewMode == PageViewMode.ORIGINAL) {
@@ -408,7 +415,9 @@ fun ReaderScreen(
                                 }
                             }
 
-                            // Smooth Page Navigation Footer inside Right Half
+                            // Compact page navigation appears with the adaptive controls.
+                            AnimatedVisibility(visible = readerChromeVisible) {
+                            Column {
                             HorizontalDivider(color = ext.paperBorder)
                             Row(
                                 modifier = Modifier
@@ -445,6 +454,8 @@ fun ReaderScreen(
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
                             }
+                            }
+                            }
                         }
                     }
 
@@ -475,7 +486,8 @@ fun ReaderScreen(
                     }
                 }
 
-                // Clear Bottom Action Bar for Current Round
+                // Round actions are hidden in immersive reading mode.
+                AnimatedVisibility(visible = readerChromeVisible) {
                 Surface(
                     color = ext.paperCard,
                     tonalElevation = 2.dp,
@@ -557,6 +569,7 @@ fun ReaderScreen(
                             }
                         }
                     }
+                }
                 }
             }
         } else {
