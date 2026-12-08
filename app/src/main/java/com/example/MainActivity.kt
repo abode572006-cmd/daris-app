@@ -236,6 +236,7 @@ fun MirqatAppRoot(viewModel: MirqatViewModel) {
                                         )
                                     },
                                     onDeleteEntry = { viewModel.deleteNoteEntry(it) },
+                                    onUpdateEntry = { viewModel.updateNoteEntry(it) },
                                     onExportFile = {
                                         exportEncyclopediaLauncher.launch("mirqat_encyclopedia.md")
                                     }
