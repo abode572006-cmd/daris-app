@@ -103,6 +103,11 @@ private enum class PageViewMode(val labelAr: String) {
     TEXT("الملف النصي")
 }
 
+private enum class PdfFitMode(val labelAr: String) {
+    WIDTH("ملاءمة العرض"),
+    PAGE("ملاءمة الصفحة")
+}
+
 @Composable
 fun ReaderScreen(
     book: BookEntity,
@@ -133,6 +138,7 @@ fun ReaderScreen(
     var readerChromeVisible by remember { mutableStateOf(true) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var pdfPanOffset by remember { mutableStateOf(Offset.Zero) }
+    var pdfFitMode by remember { mutableStateOf(PdfFitMode.WIDTH) }
     var textFontSizeSp by remember { mutableFloatStateOf(19f) }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -282,6 +288,26 @@ fun ReaderScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (pageViewMode == PageViewMode.ORIGINAL) {
+                                        FilterChip(
+                                            selected = pdfFitMode == PdfFitMode.WIDTH,
+                                            onClick = {
+                                                pdfFitMode = PdfFitMode.WIDTH
+                                                zoomScale = 1f
+                                                pdfPanOffset = Offset.Zero
+                                            },
+                                            label = { Text("العرض", style = MaterialTheme.typography.labelSmall) },
+                                            modifier = Modifier.testTag("reader_pdf_fit_width")
+                                        )
+                                        FilterChip(
+                                            selected = pdfFitMode == PdfFitMode.PAGE,
+                                            onClick = {
+                                                pdfFitMode = PdfFitMode.PAGE
+                                                zoomScale = 1f
+                                                pdfPanOffset = Offset.Zero
+                                            },
+                                            label = { Text("الصفحة", style = MaterialTheme.typography.labelSmall) },
+                                            modifier = Modifier.testTag("reader_pdf_fit_page")
+                                        )
                                         IconButton(onClick = {
                                             zoomScale = (zoomScale - 0.15f).coerceAtLeast(0.8f)
                                             if (zoomScale <= 1f) pdfPanOffset = Offset.Zero
@@ -298,9 +324,10 @@ fun ReaderScreen(
                                             onClick = {
                                                 zoomScale = 1f
                                                 pdfPanOffset = Offset.Zero
+                                                pdfFitMode = PdfFitMode.WIDTH
                                             }
                                         ) {
-                                            Text("ملاءمة")
+                                            Text("إعادة الضبط")
                                         }
                                     } else {
                                         IconButton(onClick = { textFontSizeSp = (textFontSizeSp - 2f).coerceAtLeast(14f) }) {
@@ -353,9 +380,8 @@ fun ReaderScreen(
                                             Image(
                                                 bitmap = pdfBitmap!!.asImageBitmap(),
                                                 contentDescription = "صفحة الكتاب الأصلية",
-                                                contentScale = ContentScale.FillWidth,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
+                                                contentScale = if (pdfFitMode == PdfFitMode.PAGE) ContentScale.Fit else ContentScale.FillWidth,
+                                                modifier = (if (pdfFitMode == PdfFitMode.PAGE) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                                                     .graphicsLayer(
                                                         scaleX = zoomScale,
                                                         scaleY = zoomScale,
