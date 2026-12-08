@@ -82,6 +82,9 @@ interface MirqatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNote(note: NoteEntryEntity): Long
 
+    @Update
+    suspend fun updateNote(note: NoteEntryEntity)
+
     @Query("DELETE FROM note_entries WHERE id = :noteId")
     suspend fun deleteNote(noteId: Long)
 
