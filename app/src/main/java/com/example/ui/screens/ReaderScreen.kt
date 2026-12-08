@@ -672,7 +672,13 @@ fun ReaderScreen(
                             ) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("إتمام الجولة")
+                                Text(
+                                    when {
+                                        book.completedRounds >= book.totalRounds -> "اكتملت جميع الجولات"
+                                        canCompleteCurrentRound -> "إتمام الجولة"
+                                        else -> "أكمل صفحات الجولة"
+                                    }
+                                )
                             }
 
                             OutlinedButton(
