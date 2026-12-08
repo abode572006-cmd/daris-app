@@ -271,7 +271,7 @@ object BackupJsonManager {
             "تحتوي النسخة على فوائد أو ملاحظات مرتبطة بكتب غير موجودة."
         }
         require(quizzes.all { quiz ->
-            val optionCount = quiz.optionsJoined.split("\\n||\\n").count { it.isNotBlank() }
+            val optionCount = quiz.optionsJoined.split("\n||\n").count { it.isNotBlank() }
             quiz.bookId in bookIds &&
                 quiz.question.isNotBlank() &&
                 optionCount >= 2 &&
