@@ -615,13 +615,23 @@ class MirqatViewModel @JvmOverloads constructor(
     fun importBackupFromUri(uri: Uri) {
         viewModelScope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) {
+                val prepared = withContext(Dispatchers.IO) {
                     BackupArchiveManager.import(getApplication(), uri)
                 }
-                repository.importAllBackupJson(raw).onSuccess {
-                    _snackbarMessage.value = "تمت استعادة البيانات وملفات الكتب بنجاح!"
-                }.onFailure { err ->
-                    _snackbarMessage.value = "ملف غير صالح: ${err.localizedMessage}"
+                var databaseRestored = false
+                try {
+                    repository.importAllBackupJson(prepared.json).onSuccess {
+                        databaseRestored = true
+                        _snackbarMessage.value = "تمت استعادة البيانات وملفات الكتب بنجاح!"
+                    }.onFailure { err ->
+                        _snackbarMessage.value = "ملف غير صالح: ${err.localizedMessage}"
+                    }
+                } finally {
+                    if (!databaseRestored) {
+                        withContext(Dispatchers.IO) {
+                            BackupArchiveManager.rollbackImportedFiles(prepared.importedFiles)
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
