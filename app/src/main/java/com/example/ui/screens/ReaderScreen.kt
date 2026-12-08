@@ -723,6 +723,7 @@ fun ReaderScreen(
                     dialogPrefillContent = ""
                     dialogTargetEncyclopedia = false
                 },
+                onGoToPage = { page -> onGoToPage(page); readerMainTab = 0 },
                 onDeleteNote = onDeleteNote,
                 modifier = Modifier.weight(1f)
             )
@@ -1084,6 +1085,7 @@ private fun BookNotesTabContent(
     book: BookEntity,
     notes: List<NoteEntryEntity>,
     onAddNoteClick: () -> Unit,
+    onGoToPage: (Int) -> Unit,
     onDeleteNote: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1189,6 +1191,12 @@ private fun BookNotesTabContent(
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(item.content, style = MaterialTheme.typography.bodyMedium, color = ext.readingInk)
+                                    TextButton(
+                                        onClick = { onGoToPage(item.pageNumber) },
+                                        modifier = Modifier.testTag("note_goto_page_${item.id}")
+                                    ) {
+                                        Text("الانتقال إلى الصفحة ${item.pageNumber}")
+                                    }
                                 }
                             }
                             IconButton(onClick = { onDeleteNote(item.id) }) {
