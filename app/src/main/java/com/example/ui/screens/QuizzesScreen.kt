@@ -806,8 +806,7 @@ private fun ManualQuizQuestionDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text("حدد الإجابة الصحيحة:", style = MaterialTheme.typography.labelLarge)
-                listOf(opt1, opt2, opt3).forEachIndexed { index, option ->
-                    if (option.isNotBlank()) {
+                listOf(opt1, opt2, opt3).map { it.trim() }.filter { it.isNotEmpty() }.forEachIndexed { index, option -> {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
