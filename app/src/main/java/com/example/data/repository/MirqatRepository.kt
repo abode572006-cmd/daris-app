@@ -187,6 +187,8 @@ class MirqatRepository(
         dao.upsertStudyLog(existing.copy(pointsEarned = existing.pointsEarned + 5))
     }
 
+    suspend fun updateNoteEntry(entry: NoteEntryEntity) = dao.updateNote(entry.copy(title = entry.title.trim(), content = entry.content.trim()))
+
     suspend fun deleteNoteEntry(noteId: Long) = dao.deleteNote(noteId)
 
     suspend fun addQuizQuestions(questions: List<QuizQuestionEntity>) {
