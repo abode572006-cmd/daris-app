@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -131,6 +132,7 @@ fun ReaderScreen(
     var showAiPanel by remember { mutableStateOf(true) }
     var readerChromeVisible by remember { mutableStateOf(true) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
+    var pdfPanOffset by remember { mutableStateOf(Offset.Zero) }
     var textFontSizeSp by remember { mutableFloatStateOf(19f) }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
@@ -142,6 +144,8 @@ fun ReaderScreen(
 
     // Load PDF page bitmap when viewing a PDF book
     LaunchedEffect(book.id, book.currentPage, book.localFilePath) {
+        zoomScale = 1f
+        pdfPanOffset = Offset.Zero
         if (book.sourceType == BookSourceType.PDF.name && !book.localFilePath.isNullOrBlank()) {
             pdfBitmap = PdfPageRendererHelper.renderPdfPage(
                 filePath = book.localFilePath,
@@ -278,12 +282,23 @@ fun ReaderScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (pageViewMode == PageViewMode.ORIGINAL) {
-                                        IconButton(onClick = { zoomScale = (zoomScale - 0.15f).coerceAtLeast(0.8f) }) {
+                                        IconButton(onClick = {
+                                            zoomScale = (zoomScale - 0.15f).coerceAtLeast(0.8f)
+                                            if (zoomScale <= 1f) pdfPanOffset = Offset.Zero
+                                        }) {
                                             Icon(Icons.Filled.ZoomOut, contentDescription = "تصغير")
                                         }
                                         Text("${(zoomScale * 100).toInt()}٪", style = MaterialTheme.typography.labelMedium)
-                                        IconButton(onClick = { zoomScale = (zoomScale + 0.15f).coerceAtMost(2.5f) }) {
+                                        IconButton(onClick = {
+                                            zoomScale = (zoomScale + 0.15f).coerceAtMost(4f)
+                                        }) {
                                             Icon(Icons.Filled.ZoomIn, contentDescription = "تكبير")
+                                        }
+                                        IconButton(onClick = {
+                                            zoomScale = 1f
+                                            pdfPanOffset = Offset.Zero
+                                        }) {
+                                            Icon(Icons.Filled.CenterFocusStrong, contentDescription = "ملاءمة الصفحة وإعادة الضبط")
                                         }
                                     } else {
                                         IconButton(onClick = { textFontSizeSp = (textFontSizeSp - 2f).coerceAtLeast(14f) }) {
@@ -321,8 +336,10 @@ fun ReaderScreen(
                             ) {
                                 if (pageViewMode == PageViewMode.ORIGINAL) {
                                     if (pdfBitmap != null) {
-                                        val transformState = rememberTransformableState { zoomChange, _, _ ->
-                                            zoomScale = (zoomScale * zoomChange).coerceIn(0.8f, 3f)
+                                        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                                            val nextZoom = (zoomScale * zoomChange).coerceIn(0.8f, 4f)
+                                            zoomScale = nextZoom
+                                            pdfPanOffset = if (nextZoom <= 1f) Offset.Zero else pdfPanOffset + panChange
                                         }
                                         Box(
                                             modifier = Modifier
@@ -339,7 +356,9 @@ fun ReaderScreen(
                                                     .fillMaxWidth()
                                                     .graphicsLayer(
                                                         scaleX = zoomScale,
-                                                        scaleY = zoomScale
+                                                        scaleY = zoomScale,
+                                                        translationX = pdfPanOffset.x,
+                                                        translationY = pdfPanOffset.y
                                                     )
                                             )
                                         }
