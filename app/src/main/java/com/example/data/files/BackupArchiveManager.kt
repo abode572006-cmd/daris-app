@@ -25,7 +25,12 @@ object BackupArchiveManager {
 
         for (index in 0 until books.length()) {
             val book = books.getJSONObject(index)
-            if (book.isNull("localFilePath")) continue
+            if (book.isNull("localFilePath")) {
+                require(book.optString("sourceType") == "BUILTIN") {
+                    "الكتاب «${book.optString("title")}» لا يملك ملفاً محلياً قابلاً للنسخ الاحتياطي."
+                }
+                continue
+            }
             val source = File(book.getString("localFilePath"))
             require(source.isFile && source.canRead()) {
                 "تعذر العثور على ملف الكتاب «${book.optString("title")}». لم تُنشأ نسخة ناقصة."
@@ -36,11 +41,16 @@ object BackupArchiveManager {
             assets += entryName to source
         }
 
+        val jsonBytes = root.toString(2).toByteArray(Charsets.UTF_8)
+        val totalBytes = jsonBytes.size.toLong() + assets.sumOf { it.second.length() }
+        require(totalBytes <= MAX_ARCHIVE_BYTES) {
+            "حجم ملفات الكتب والبيانات يتجاوز 512 ميغابايت؛ لم تُنشأ نسخة احتياطية ناقصة."
+        }
         val output = context.contentResolver.openOutputStream(uri)
             ?: error("تعذر فتح ملف النسخة الاحتياطية للحفظ.")
         ZipOutputStream(output.buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(JSON_ENTRY))
-            zip.write(root.toString(2).toByteArray(Charsets.UTF_8))
+            zip.write(jsonBytes)
             zip.closeEntry()
             assets.forEach { (entryName, file) ->
                 zip.putNextEntry(ZipEntry(entryName))
