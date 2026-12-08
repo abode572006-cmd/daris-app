@@ -169,7 +169,12 @@ object BackupArchiveManager {
                         "لم يُعثر على ملف الكتاب «${book.optString("title")}» داخل النسخة."
                     }
                     val destination = File(booksDir, "restored_${UUID.randomUUID()}_${source.name}")
-                    source.copyTo(destination, overwrite = false)
+                    try {
+                        source.copyTo(destination, overwrite = false)
+                    } catch (error: Exception) {
+                        destination.delete()
+                        throw error
+                    }
                     importedFiles += destination
                     book.put("localFilePath", destination.absolutePath)
                 }
