@@ -75,28 +75,40 @@ class MirqatRepository(
         val payload = importer.importDocument(uri, roundLength, folderId).getOrElse {
             return Result.failure(it)
         }
-        val bookId = dao.insertBook(payload.book)
-        val pages = payload.pages.map { it.copy(bookId = bookId) }
-        if (pages.isNotEmpty()) {
-            dao.insertPages(pages)
+        var insertedBookId: Long? = null
+        return try {
+            val bookId = dao.insertBook(payload.book)
+            insertedBookId = bookId
+            val pages = payload.pages.map { it.copy(bookId = bookId) }
+            if (pages.isNotEmpty()) dao.insertPages(pages)
+            Result.success(bookId)
+        } catch (error: Exception) {
+            insertedBookId?.let { dao.deleteBook(it) }
+            importer.deleteImportedFile(payload.book.localFilePath)
+            Result.failure(error)
         }
-        return Result.success(bookId)
     }
 
-    suspend fun deleteBook(bookId: Long) = dao.deleteBook(bookId)
+    suspend fun deleteBook(bookId: Long) {
+        val book = dao.getBookById(bookId) ?: return
+        dao.deleteBook(bookId)
+        importer.deleteImportedFile(book.localFilePath)
+    }
 
     suspend fun updateCurrentPage(bookId: Long, newPage: Int) {
         val book = dao.getBookById(bookId) ?: return
         val clamped = newPage.coerceIn(1, book.totalPages.coerceAtLeast(1))
         val todayKey = StarterSeedData.dateKeyDaysAgo(0)
-        val delta = if (clamped > book.currentPage) 1 else 0
+        // A page jump only records the destination page as viewed; skipped
+        // pages must not be credited as read.
+        val pagesAdvanced = if (clamped > book.currentPage) 1 else 0
         dao.updateBook(book.copy(currentPage = clamped, lastReadAt = System.currentTimeMillis()))
-        if (delta > 0) {
+        if (pagesAdvanced > 0) {
             val existing = dao.getStudyLog(todayKey) ?: DailyStudyLogEntity(todayKey)
             dao.upsertStudyLog(
                 existing.copy(
-                    pagesRead = existing.pagesRead + delta,
-                    pointsEarned = existing.pointsEarned + 2
+                    pagesRead = existing.pagesRead + pagesAdvanced,
+                    pointsEarned = existing.pointsEarned + (pagesAdvanced * 2)
                 )
             )
         }
@@ -111,8 +123,12 @@ class MirqatRepository(
 
     suspend fun completeCurrentRound(bookId: Long): Int {
         val book = dao.getBookById(bookId) ?: return 0
+        // Prevent duplicate rewards and premature round completion.
+        if (book.completedRounds >= book.totalRounds) return book.completedRounds
         val currentRound = book.currentRound
-        val nextStart = (currentRound * book.roundLength + 1).coerceAtMost(book.totalPages)
+        val roundEnd = (currentRound * book.roundLength).coerceAtMost(book.totalPages)
+        if (book.currentPage < roundEnd) return book.completedRounds
+        val nextStart = (roundEnd + 1).coerceAtMost(book.totalPages)
         val newCompleted = (book.completedRounds + 1).coerceAtMost(book.totalRounds)
         dao.updateBook(
             book.copy(
@@ -123,10 +139,11 @@ class MirqatRepository(
         )
         val todayKey = StarterSeedData.dateKeyDaysAgo(0)
         val existing = dao.getStudyLog(todayKey) ?: DailyStudyLogEntity(todayKey)
+        // Page progress is recorded as the reader advances through pages.
+        // Completing a round must not add those same pages a second time.
         dao.upsertStudyLog(
             existing.copy(
-                pagesRead = existing.pagesRead + book.roundLength,
-                roundsCompleted = existing.roundsCompleted + 1,
+                roundsCompleted = (existing.roundsCompleted + 1).coerceAtMost(book.totalRounds),
                 pointsEarned = existing.pointsEarned + 25
             )
         )
@@ -169,6 +186,8 @@ class MirqatRepository(
         val existing = dao.getStudyLog(todayKey) ?: DailyStudyLogEntity(todayKey)
         dao.upsertStudyLog(existing.copy(pointsEarned = existing.pointsEarned + 5))
     }
+
+    suspend fun updateNoteEntry(entry: NoteEntryEntity) = dao.updateNote(entry.copy(title = entry.title.trim(), content = entry.content.trim()))
 
     suspend fun deleteNoteEntry(noteId: Long) = dao.deleteNote(noteId)
 

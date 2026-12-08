@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.files.BackupJsonManager
+import com.example.data.files.BackupArchiveManager
 import com.example.data.files.DocumentImporter
 import com.example.data.files.PdfPageRendererHelper
 import com.example.data.local.BookEntity
@@ -342,6 +343,14 @@ class MirqatViewModel @JvmOverloads constructor(
         }
     }
 
+    fun updateNoteEntry(entry: NoteEntryEntity) {
+        if (entry.content.isBlank()) return
+        viewModelScope.launch {
+            repository.updateNoteEntry(entry)
+            _snackbarMessage.value = "تم تحديث البطاقة بنجاح."
+        }
+    }
+
     fun deleteNoteEntry(noteId: Long) {
         viewModelScope.launch {
             repository.deleteNoteEntry(noteId)
@@ -592,11 +601,9 @@ class MirqatViewModel @JvmOverloads constructor(
             try {
                 val json = repository.exportAllBackupJson()
                 withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(json.toByteArray(Charsets.UTF_8))
-                    } ?: error("تعذر فتح ملف التصدير.")
+                    BackupArchiveManager.export(getApplication(), uri, json)
                 }
-                _snackbarMessage.value = "تم تصدير النسخة الاحتياطية بنجاح."
+                _snackbarMessage.value = "تم تصدير النسخة الاحتياطية مع ملفات الكتب بنجاح."
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -608,15 +615,23 @@ class MirqatViewModel @JvmOverloads constructor(
     fun importBackupFromUri(uri: Uri) {
         viewModelScope.launch {
             try {
-                val raw = withContext(Dispatchers.IO) {
-                    getApplication<Application>().contentResolver.openInputStream(uri)?.use { input ->
-                        input.bufferedReader(Charsets.UTF_8).readText()
-                    } ?: error("تعذر قراءة ملف النسخة الاحتياطية.")
+                val prepared = withContext(Dispatchers.IO) {
+                    BackupArchiveManager.import(getApplication(), uri)
                 }
-                repository.importAllBackupJson(raw).onSuccess {
-                    _snackbarMessage.value = "تمت استعادة النسخة الاحتياطية بنجاح!"
-                }.onFailure { err ->
-                    _snackbarMessage.value = "ملف غير صالح: ${err.localizedMessage}"
+                var databaseRestored = false
+                try {
+                    repository.importAllBackupJson(prepared.json).onSuccess {
+                        databaseRestored = true
+                        _snackbarMessage.value = "تمت استعادة البيانات وملفات الكتب بنجاح!"
+                    }.onFailure { err ->
+                        _snackbarMessage.value = "ملف غير صالح: ${err.localizedMessage}"
+                    }
+                } finally {
+                    if (!databaseRestored) {
+                        withContext(Dispatchers.IO) {
+                            BackupArchiveManager.rollbackImportedFiles(prepared.importedFiles)
+                        }
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -691,7 +706,8 @@ class MirqatViewModel @JvmOverloads constructor(
         val dueReviews = quizzes.count { it.nextReviewAt <= now }
         val rulesCount = notes.count { it.entryType == NoteEntryType.RULE.name }
         val totalFocus = logs.sumOf { it.focusMinutes }
-        val roundsDone = books.sumOf { it.completedRounds } + logs.sumOf { it.roundsCompleted }
+        // Completed rounds are already stored on each book; adding daily log totals would double-count them.
+        val roundsDone = books.sumOf { it.completedRounds }
 
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val timeGreeting = when {

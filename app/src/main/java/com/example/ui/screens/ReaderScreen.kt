@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,8 +43,11 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -75,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -98,6 +103,17 @@ import com.example.ui.viewmodel.AiPanelState
 private enum class PageViewMode(val labelAr: String) {
     ORIGINAL("الصفحة الأصلية"),
     TEXT("الملف النصي")
+}
+
+private enum class PdfFitMode(val labelAr: String) {
+    WIDTH("ملاءمة العرض"),
+    PAGE("ملاءمة الصفحة")
+}
+
+private enum class TextPaperMode(val labelAr: String) {
+    CARD("ورقي"),
+    SOFT("هادئ"),
+    DARK("داكن")
 }
 
 @Composable
@@ -127,16 +143,28 @@ fun ReaderScreen(
         )
     }
     var showAiPanel by remember { mutableStateOf(true) }
+    var readerChromeVisible by remember { mutableStateOf(true) }
     var zoomScale by remember { mutableFloatStateOf(1f) }
+    var pdfPanOffset by remember { mutableStateOf(Offset.Zero) }
+    var pdfFitMode by remember { mutableStateOf(PdfFitMode.WIDTH) }
     var textFontSizeSp by remember { mutableFloatStateOf(19f) }
+    var textLineSpacing by remember { mutableFloatStateOf(1.65f) }
+    var textPaperMode by remember { mutableStateOf(TextPaperMode.CARD) }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
 
     var dialogNoteType by remember { mutableStateOf<NoteEntryType?>(null) }
     var dialogPrefillContent by remember { mutableStateOf("") }
     var dialogTargetEncyclopedia by remember { mutableStateOf(false) }
+    var showPageJumpDialog by remember { mutableStateOf(false) }
+    var showBookSearchDialog by remember { mutableStateOf(false) }
+    var showPageOverviewDialog by remember { mutableStateOf(false) }
+    var bookSearchQuery by remember { mutableStateOf("") }
+    var pageJumpInput by remember(book.currentPage) { mutableStateOf(book.currentPage.toString()) }
 
     // Load PDF page bitmap when viewing a PDF book
     LaunchedEffect(book.id, book.currentPage, book.localFilePath) {
+        zoomScale = 1f
+        pdfPanOffset = Offset.Zero
         if (book.sourceType == BookSourceType.PDF.name && !book.localFilePath.isNullOrBlank()) {
             pdfBitmap = PdfPageRendererHelper.renderPdfPage(
                 filePath = book.localFilePath,
@@ -147,11 +175,21 @@ fun ReaderScreen(
         }
     }
 
-    val currentPageObj = pages.find { it.pageNumber == book.currentPage }
+    // Index pages once so the overview, search and current-page lookup stay
+    // efficient for large imported books.
+    val pagesByNumber = remember(pages) { pages.associateBy { it.pageNumber } }
+    val currentPageObj = pagesByNumber[book.currentPage]
     val currentPageText = currentPageObj?.textContent.orEmpty()
+    val currentPagePin = bookNotes.firstOrNull {
+        it.entryType == NoteEntryType.PIN.name && it.pageNumber == book.currentPage
+    }
+    val currentRoundEndPage = (book.currentRound * book.roundLength).coerceAtMost(book.totalPages)
+    val canCompleteCurrentRound = book.completedRounds < book.totalRounds &&
+        book.currentPage >= currentRoundEndPage
 
     Column(modifier = modifier.fillMaxSize()) {
-        // Book Top Bar + Two Sub-Tabs (القراءة | الفوائد والملاحظات)
+        // Adaptive reader header: tap the page to reveal or hide reading controls.
+        AnimatedVisibility(visible = readerChromeVisible) {
         Surface(
             color = ext.paperCard,
             tonalElevation = 1.dp,
@@ -222,6 +260,7 @@ fun ReaderScreen(
                 HorizontalDivider(color = ext.paperBorder)
             }
         }
+        }
 
         if (readerMainTab == 0) {
             // SPLIT VIEW: Right Half = Book Page | Left Half = AI Cognitive Assistant
@@ -243,7 +282,8 @@ fun ReaderScreen(
                         color = ext.paperCard
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
-                            // Toolbar: Toggle Original Page / Text File + Zoom / Font Size + Pin
+                            // Contextual page tools are shown only when reader controls are visible.
+                            AnimatedVisibility(visible = readerChromeVisible) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -270,12 +310,46 @@ fun ReaderScreen(
 
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (pageViewMode == PageViewMode.ORIGINAL) {
-                                        IconButton(onClick = { zoomScale = (zoomScale - 0.15f).coerceAtLeast(0.8f) }) {
+                                        FilterChip(
+                                            selected = pdfFitMode == PdfFitMode.WIDTH,
+                                            onClick = {
+                                                pdfFitMode = PdfFitMode.WIDTH
+                                                zoomScale = 1f
+                                                pdfPanOffset = Offset.Zero
+                                            },
+                                            label = { Text("العرض", style = MaterialTheme.typography.labelSmall) },
+                                            modifier = Modifier.testTag("reader_pdf_fit_width")
+                                        )
+                                        FilterChip(
+                                            selected = pdfFitMode == PdfFitMode.PAGE,
+                                            onClick = {
+                                                pdfFitMode = PdfFitMode.PAGE
+                                                zoomScale = 1f
+                                                pdfPanOffset = Offset.Zero
+                                            },
+                                            label = { Text("الصفحة", style = MaterialTheme.typography.labelSmall) },
+                                            modifier = Modifier.testTag("reader_pdf_fit_page")
+                                        )
+                                        IconButton(onClick = {
+                                            zoomScale = (zoomScale - 0.15f).coerceAtLeast(0.8f)
+                                            if (zoomScale <= 1f) pdfPanOffset = Offset.Zero
+                                        }) {
                                             Icon(Icons.Filled.ZoomOut, contentDescription = "تصغير")
                                         }
                                         Text("${(zoomScale * 100).toInt()}٪", style = MaterialTheme.typography.labelMedium)
-                                        IconButton(onClick = { zoomScale = (zoomScale + 0.15f).coerceAtMost(2.5f) }) {
+                                        IconButton(onClick = {
+                                            zoomScale = (zoomScale + 0.15f).coerceAtMost(4f)
+                                        }) {
                                             Icon(Icons.Filled.ZoomIn, contentDescription = "تكبير")
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                zoomScale = 1f
+                                                pdfPanOffset = Offset.Zero
+                                                pdfFitMode = PdfFitMode.WIDTH
+                                            }
+                                        ) {
+                                            Text("إعادة الضبط")
                                         }
                                     } else {
                                         IconButton(onClick = { textFontSizeSp = (textFontSizeSp - 2f).coerceAtLeast(14f) }) {
@@ -285,10 +359,41 @@ fun ReaderScreen(
                                         IconButton(onClick = { textFontSizeSp = (textFontSizeSp + 2f).coerceAtMost(32f) }) {
                                             Icon(Icons.Filled.FormatSize, contentDescription = "تكبير الخط", modifier = Modifier.size(23.dp))
                                         }
+                                        IconButton(onClick = { textLineSpacing = (textLineSpacing - 0.1f).coerceAtLeast(1.3f) }) {
+                                            Text("أ−", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        IconButton(onClick = { textLineSpacing = (textLineSpacing + 0.1f).coerceAtMost(2.2f) }) {
+                                            Text("أ+", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                        FilterChip(
+                                            selected = textPaperMode == TextPaperMode.CARD,
+                                            onClick = { textPaperMode = TextPaperMode.CARD },
+                                            label = { Text("ورقي", style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                        FilterChip(
+                                            selected = textPaperMode == TextPaperMode.SOFT,
+                                            onClick = { textPaperMode = TextPaperMode.SOFT },
+                                            label = { Text("هادئ", style = MaterialTheme.typography.labelSmall) }
+                                        )
+                                        FilterChip(
+                                            selected = textPaperMode == TextPaperMode.DARK,
+                                            onClick = { textPaperMode = TextPaperMode.DARK },
+                                            label = { Text("داكن", style = MaterialTheme.typography.labelSmall) }
+                                        )
                                     }
                                     IconButton(
                                         onClick = {
-                                            onSaveNote(
+                                            bookSearchQuery = ""
+                                            showBookSearchDialog = true
+                                        },
+                                        modifier = Modifier.testTag("reader_book_search_button")
+                                    ) {
+                                        Icon(Icons.Filled.Search, contentDescription = "البحث في الكتاب")
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            if (currentPagePin != null) onDeleteNote(currentPagePin.id)
+                                            else onSaveNote(
                                                 book.id,
                                                 NoteEntryType.PIN,
                                                 "تثبيت عند صفحة ${book.currentPage}",
@@ -297,11 +402,16 @@ fun ReaderScreen(
                                         },
                                         modifier = Modifier.testTag("reader_toolbar_pin_button")
                                     ) {
-                                        Icon(Icons.Filled.PushPin, contentDescription = "تثبيت الصفحة", tint = ext.goldAccent)
+                                        Icon(
+                                            if (currentPagePin != null) Icons.Filled.Bookmark else Icons.Filled.PushPin,
+                                            contentDescription = if (currentPagePin != null) "إزالة تثبيت الصفحة" else "تثبيت الصفحة",
+                                            tint = ext.goldAccent
+                                        )
                                     }
                                 }
                             }
-                            HorizontalDivider(color = ext.paperBorder)
+                            }
+                            if (readerChromeVisible) HorizontalDivider(color = ext.paperBorder)
 
                             // Content Area
                             Box(
@@ -312,8 +422,10 @@ fun ReaderScreen(
                             ) {
                                 if (pageViewMode == PageViewMode.ORIGINAL) {
                                     if (pdfBitmap != null) {
-                                        val transformState = rememberTransformableState { zoomChange, _, _ ->
-                                            zoomScale = (zoomScale * zoomChange).coerceIn(0.8f, 3f)
+                                        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                                            val nextZoom = (zoomScale * zoomChange).coerceIn(0.8f, 4f)
+                                            zoomScale = nextZoom
+                                            pdfPanOffset = if (nextZoom <= 1f) Offset.Zero else pdfPanOffset + panChange
                                         }
                                         Box(
                                             modifier = Modifier
@@ -325,12 +437,13 @@ fun ReaderScreen(
                                             Image(
                                                 bitmap = pdfBitmap!!.asImageBitmap(),
                                                 contentDescription = "صفحة الكتاب الأصلية",
-                                                contentScale = ContentScale.FillWidth,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
+                                                contentScale = if (pdfFitMode == PdfFitMode.PAGE) ContentScale.Fit else ContentScale.FillWidth,
+                                                modifier = (if (pdfFitMode == PdfFitMode.PAGE) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                                                     .graphicsLayer(
                                                         scaleX = zoomScale,
-                                                        scaleY = zoomScale
+                                                        scaleY = zoomScale,
+                                                        translationX = pdfPanOffset.x,
+                                                        translationY = pdfPanOffset.y
                                                     )
                                             )
                                         }
@@ -358,10 +471,10 @@ fun ReaderScreen(
                                                     text = currentPageText.ifBlank { "لا يوجد نص مسجل لهذه الصفحة." },
                                                     style = MaterialTheme.typography.bodyLarge.copy(
                                                         fontFamily = AmiriFontFamily,
-                                                        fontSize = (19f * zoomScale).coerceIn(15f, 34f).sp,
-                                                        lineHeight = (33f * zoomScale).coerceIn(26f, 54f).sp
+                                                        fontSize = textFontSizeSp.sp,
+                                                        lineHeight = (textFontSizeSp * textLineSpacing).coerceIn(24f, 70f).sp
                                                     ),
-                                                    color = ext.readingInk,
+                                                    color = if (textPaperMode == TextPaperMode.DARK) MaterialTheme.colorScheme.onSurface else ext.readingInk,
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
@@ -392,23 +505,67 @@ fun ReaderScreen(
                                         Column(
                                             modifier = Modifier
                                                 .fillMaxSize()
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(
+                                                    when (textPaperMode) {
+                                                        TextPaperMode.CARD -> ext.paperCard
+                                                        TextPaperMode.SOFT -> ext.paperElevated
+                                                        TextPaperMode.DARK -> MaterialTheme.colorScheme.surface
+                                                    }
+                                                )
                                                 .verticalScroll(rememberScrollState())
+                                                .padding(18.dp)
                                         ) {
                                             Text(
                                                 text = currentPageText.ifBlank { "صفحة فارغة" },
                                                 style = MaterialTheme.typography.bodyLarge.copy(
                                                     fontFamily = AmiriFontFamily,
                                                     fontSize = textFontSizeSp.sp,
-                                                    lineHeight = (textFontSizeSp * 1.65f).sp
+                                                    lineHeight = (textFontSizeSp * textLineSpacing).coerceIn(24f, 70f).sp
                                                 ),
-                                                color = ext.readingInk
+                                                color = if (textPaperMode == TextPaperMode.DARK) MaterialTheme.colorScheme.onSurface else ext.readingInk
                                             )
                                         }
                                     }
                                 }
+
+                                // Floating reader controls stay reachable without intercepting
+                                // PDF scrolling, zoom gestures, or text selection.
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(ext.paperCard.copy(alpha = 0.94f))
+                                        .border(1.dp, ext.paperBorder, RoundedCornerShape(24.dp)),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        onClick = { readerChromeVisible = !readerChromeVisible },
+                                        modifier = Modifier.testTag("reader_toggle_chrome_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (readerChromeVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            contentDescription = if (readerChromeVisible) "إخفاء أدوات القراءة" else "إظهار أدوات القراءة",
+                                            tint = ext.goldAccent
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showAiPanel = !showAiPanel },
+                                        modifier = Modifier.testTag("reader_floating_ai_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.AutoAwesome,
+                                            contentDescription = if (showAiPanel) "إخفاء المساعد" else "إظهار المساعد",
+                                            tint = ext.goldAccent
+                                        )
+                                    }
+                                }
                             }
 
-                            // Smooth Page Navigation Footer inside Right Half
+                            // Compact page navigation appears with the adaptive controls.
+                            AnimatedVisibility(visible = readerChromeVisible) {
+                            Column {
                             HorizontalDivider(color = ext.paperBorder)
                             Row(
                                 modifier = Modifier
@@ -428,11 +585,24 @@ fun ReaderScreen(
                                     Text("الصفحة السابقة")
                                 }
 
-                                Text(
-                                    text = "صفحة ${book.currentPage} / ${book.totalPages}",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                TextButton(
+                                    onClick = { showPageOverviewDialog = true },
+                                    modifier = Modifier.testTag("reader_page_overview_button")
+                                ) { Text("فهرس الصفحات") }
+
+                                TextButton(
+                                    onClick = {
+                                        pageJumpInput = book.currentPage.toString()
+                                        showPageJumpDialog = true
+                                    },
+                                    modifier = Modifier.testTag("reader_page_jump_button")
+                                ) {
+                                    Text(
+                                        text = "صفحة ${book.currentPage} / ${book.totalPages}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
 
                                 Button(
                                     onClick = { onGoToPage(book.currentPage + 1) },
@@ -444,6 +614,8 @@ fun ReaderScreen(
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
                                 }
+                            }
+                            }
                             }
                         }
                     }
@@ -475,7 +647,8 @@ fun ReaderScreen(
                     }
                 }
 
-                // Clear Bottom Action Bar for Current Round
+                // Round actions are hidden in immersive reading mode.
+                AnimatedVisibility(visible = readerChromeVisible) {
                 Surface(
                     color = ext.paperCard,
                     tonalElevation = 2.dp,
@@ -492,13 +665,20 @@ fun ReaderScreen(
                         ) {
                             Button(
                                 onClick = onCompleteRound,
+                                enabled = canCompleteCurrentRound,
                                 colors = ButtonDefaults.buttonColors(containerColor = ext.success),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier.testTag("reader_complete_round_button")
                             ) {
                                 Icon(Icons.Filled.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("إتمام الجولة")
+                                Text(
+                                    when {
+                                        book.completedRounds >= book.totalRounds -> "اكتملت جميع الجولات"
+                                        canCompleteCurrentRound -> "إتمام الجولة"
+                                        else -> "أكمل صفحات الجولة"
+                                    }
+                                )
                             }
 
                             OutlinedButton(
@@ -513,11 +693,12 @@ fun ReaderScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    onSaveNote(
+                                    if (currentPagePin != null) onDeleteNote(currentPagePin.id)
+                                    else onSaveNote(
                                         book.id,
                                         NoteEntryType.PIN,
                                         "تثبيت عند صفحة ${book.currentPage}",
-                                        currentPageText.take(180).ifBlank { "تثبيت موضع في الجولة ${book.currentRound}" }
+                                        currentPageText.take(180).ifBlank { "علامة مرجعية في صفحة ${book.currentPage}" }
                                     )
                                 },
                                 shape = RoundedCornerShape(12.dp),
@@ -525,7 +706,7 @@ fun ReaderScreen(
                             ) {
                                 Icon(Icons.Filled.PushPin, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("التثبيت")
+                                Text(if (currentPagePin != null) "إزالة التثبيت" else "التثبيت")
                             }
 
                             OutlinedButton(
@@ -558,6 +739,7 @@ fun ReaderScreen(
                         }
                     }
                 }
+                }
             }
         } else {
             // IN-BOOK "الفوائد والملاحظات" TAB
@@ -569,12 +751,154 @@ fun ReaderScreen(
                     dialogPrefillContent = ""
                     dialogTargetEncyclopedia = false
                 },
+                onGoToPage = { page -> onGoToPage(page); readerMainTab = 0 },
                 onDeleteNote = onDeleteNote,
                 modifier = Modifier.weight(1f)
             )
         }
     }
 
+    if (showPageOverviewDialog) {
+        AlertDialog(
+            onDismissRequest = { showPageOverviewDialog = false },
+            title = { Text("فهرس صفحات «${book.title}»") },
+            text = {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().height(440.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(count = book.totalPages.coerceAtLeast(1), key = { it + 1 }) { pageIndex ->
+                        val pageNumber = pageIndex + 1
+                        val pageText = pagesByNumber[pageNumber]?.textContent.orEmpty()
+                        Surface(
+                            modifier = Modifier.fillMaxWidth()
+                                .clickable { onGoToPage(pageNumber); showPageOverviewDialog = false }
+                                .testTag("reader_page_overview_item_${pageNumber}"),
+                            color = if (pageNumber == book.currentPage) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                            shape = RoundedCornerShape(10.dp)
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(
+                                    "صفحة ${pageNumber}" + if (pageNumber == book.currentPage) " • الحالية" else "",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    pageText.replace(Regex("\\s+"), " ").take(120)
+                                        .ifBlank { "لا تتوفر معاينة نصية لهذه الصفحة." },
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPageOverviewDialog = false }) { Text("إغلاق") }
+            }
+        )
+    }
+
+    if (showPageJumpDialog) {
+        AlertDialog(
+            onDismissRequest = { showPageJumpDialog = false },
+            title = { Text("الانتقال إلى صفحة") },
+            text = {
+                OutlinedTextField(
+                    value = pageJumpInput,
+                    onValueChange = { input ->
+                        pageJumpInput = input.filter { it.isDigit() }.take(6)
+                    },
+                    label = { Text("رقم الصفحة (1–${book.totalPages})") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reader_page_jump_input")
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val requestedPage = pageJumpInput.toIntOrNull()
+                        if (requestedPage != null && book.totalPages > 0) {
+                            onGoToPage(requestedPage.coerceIn(1, book.totalPages))
+                            showPageJumpDialog = false
+                        }
+                    },
+                    enabled = pageJumpInput.toIntOrNull() != null && book.totalPages > 0
+                ) {
+                    Text("انتقال")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPageJumpDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
+    }
+
+    if (showBookSearchDialog) {
+        val normalizedQuery = bookSearchQuery.trim()
+        val searchResults = remember(normalizedQuery, pages) {
+            if (normalizedQuery.length < 2) emptyList()
+            else pages.asSequence()
+                .filter { it.textContent.contains(normalizedQuery, ignoreCase = true) }
+                .sortedBy { it.pageNumber }
+                .take(100)
+                .toList()
+        }
+        AlertDialog(
+            onDismissRequest = { showBookSearchDialog = false },
+            title = { Text("البحث في الكتاب") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = bookSearchQuery,
+                        onValueChange = { bookSearchQuery = it },
+                        label = { Text("كلمة أو عبارة") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("reader_book_search_input")
+                    )
+                    when {
+                        normalizedQuery.length < 2 -> Text("اكتب حرفين على الأقل للبحث في النصوص المستخرجة.")
+                        searchResults.isEmpty() -> Text("لا توجد نتائج مطابقة في النص المتاح.")
+                        else -> {
+                            Text("النتائج: ${searchResults.size}${if (searchResults.size == 100) " (أول 100 نتيجة)" else ""}")
+                            LazyColumn(
+                                modifier = Modifier.height(300.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(searchResults, key = { it.pageNumber }) { result ->
+                                    val snippet = result.textContent
+                                        .replace(Regex("\\s+"), " ")
+                                        .let { text ->
+                                            val matchIndex = text.indexOf(normalizedQuery, ignoreCase = true)
+                                            val start = (matchIndex - 55).coerceAtLeast(0)
+                                            text.substring(start, (start + 150).coerceAtMost(text.length))
+                                        }
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable { onGoToPage(result.pageNumber); showBookSearchDialog = false }
+                                            .testTag("reader_search_result_${result.pageNumber}"),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text("صفحة ${result.pageNumber}", fontWeight = FontWeight.Bold)
+                                            Text(snippet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showBookSearchDialog = false }) { Text("إغلاق") } }
+        )
+    }
     dialogNoteType?.let { type ->
         AddBookNoteDialog(
             initialType = type,
@@ -618,20 +942,24 @@ private fun AiCognitivePanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(ext.paperElevated)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .background(ext.sidebarBackground)
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ext.goldAccent)
+                    Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = ext.sidebarActiveIndicator)
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
-                        Text("المساعد المعرفي الذكي", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "المساعد المعرفي الذكي",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = ext.sidebarOnBackground
+                        )
                         Text(
                             "مرتبط بالجولة ${book.currentRound} (ص $roundStart - $roundEnd)",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = ext.sidebarMuted
                         )
                     }
                 }
@@ -827,10 +1155,15 @@ private fun BookNotesTabContent(
     book: BookEntity,
     notes: List<NoteEntryEntity>,
     onAddNoteClick: () -> Unit,
+    onGoToPage: (Int) -> Unit,
     onDeleteNote: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val ext = MirqatTheme.extended
+    var showBookmarksOnly by remember { mutableStateOf(false) }
+    val visibleNotes = notes.filter {
+        !showBookmarksOnly || it.entryType == NoteEntryType.PIN.name
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -864,7 +1197,22 @@ private fun BookNotesTabContent(
             }
         }
 
-        if (notes.isEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !showBookmarksOnly,
+                onClick = { showBookmarksOnly = false },
+                label = { Text("الكل (${notes.size})") },
+                modifier = Modifier.testTag("notes_filter_all")
+            )
+            FilterChip(
+                selected = showBookmarksOnly,
+                onClick = { showBookmarksOnly = true },
+                label = { Text("الإشارات المرجعية (${notes.count { it.entryType == NoteEntryType.PIN.name }})") },
+                modifier = Modifier.testTag("notes_filter_bookmarks")
+            )
+        }
+
+        if (visibleNotes.isEmpty()) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -878,9 +1226,12 @@ private fun BookNotesTabContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Filled.Bookmark, contentDescription = null, tint = ext.goldAccent, modifier = Modifier.size(40.dp))
-                    Text("لم تضف فوائد لهذا الكتاب بعد", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "أثناء القراءة يمكنك الضغط على «استنباط قاعدة» أو «إضافة ملاحظة» أو الحفظ المباشر من المساعد الذكي.",
+                        if (showBookmarksOnly) "لا توجد إشارات مرجعية لهذا الكتاب بعد" else "لم تضف فوائد لهذا الكتاب بعد",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        if (showBookmarksOnly) "يمكنك تثبيت أي صفحة أثناء القراءة لتظهر هنا." else "أثناء القراءة يمكنك الضغط على «استنباط قاعدة» أو «إضافة ملاحظة» أو الحفظ المباشر من المساعد الذكي.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -888,7 +1239,7 @@ private fun BookNotesTabContent(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(notes, key = { it.id }) { item ->
+                items(visibleNotes, key = { it.id }) { item ->
                     val type = runCatching { NoteEntryType.valueOf(item.entryType) }.getOrDefault(NoteEntryType.NOTE)
                     val icon = when (type) {
                         NoteEntryType.RULE -> Icons.Filled.Gavel
@@ -932,6 +1283,12 @@ private fun BookNotesTabContent(
                                     }
                                     Spacer(modifier = Modifier.height(6.dp))
                                     Text(item.content, style = MaterialTheme.typography.bodyMedium, color = ext.readingInk)
+                                    TextButton(
+                                        onClick = { onGoToPage(item.pageNumber) },
+                                        modifier = Modifier.testTag("note_goto_page_${item.id}")
+                                    ) {
+                                        Text("الانتقال إلى الصفحة ${item.pageNumber}")
+                                    }
                                 }
                             }
                             IconButton(onClick = { onDeleteNote(item.id) }) {

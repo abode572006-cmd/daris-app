@@ -189,22 +189,29 @@ class GeminiRepository {
             for (i in 0 until arr.length()) {
                 val item = arr.getJSONObject(i)
                 val optionsArr = item.getJSONArray("options")
-                val options = (0 until optionsArr.length()).map { optionsArr.getString(it) }
-                if (options.size >= 2) {
-                    val correctIdx = item.optInt("correctIndex", 0).coerceIn(0, options.size - 1)
-                    result.add(
-                        QuizQuestionEntity(
-                            bookId = bookId,
-                            roundNumber = roundNumber,
-                            question = item.getString("question"),
-                            optionsJoined = options.joinToString("\n||\n"),
-                            correctIndex = correctIdx,
-                            explanation = item.optString("explanation", ""),
-                            nextReviewAt = now,
-                            createdAt = now
-                        )
-                    )
+                val options = (0 until optionsArr.length())
+                    .map { optionsArr.optString(it).trim() }
+                val questionText = item.optString("question").trim()
+                val correctIdx = item.optInt("correctIndex", -1)
+                require(questionText.isNotBlank()) { "أنشأ النموذج سؤالاً فارغاً." }
+                require(options.size >= 2 && options.all { it.isNotBlank() }) {
+                    "أنشأ النموذج خيارات ناقصة أو فارغة."
                 }
+                require(correctIdx in options.indices) {
+                    "أعاد النموذج رقم إجابة صحيحة خارج نطاق الخيارات."
+                }
+                result.add(
+                    QuizQuestionEntity(
+                        bookId = bookId,
+                        roundNumber = roundNumber,
+                        question = questionText,
+                        optionsJoined = options.joinToString("\n||\n"),
+                        correctIndex = correctIdx,
+                        explanation = item.optString("explanation", ""),
+                        nextReviewAt = now,
+                        createdAt = now
+                    )
+                )
             }
             if (result.isEmpty()) {
                 error("لم يتمكن النموذج من توليد أسئلة صالحة.")

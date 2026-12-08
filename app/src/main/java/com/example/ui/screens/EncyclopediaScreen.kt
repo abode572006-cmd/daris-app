@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.NoteAlt
@@ -63,6 +64,7 @@ fun EncyclopediaScreen(
     entries: List<NoteEntryEntity>,
     onAddEntry: (NoteEntryType, String, String) -> Unit,
     onDeleteEntry: (Long) -> Unit,
+    onUpdateEntry: (NoteEntryEntity) -> Unit,
     onExportFile: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -71,6 +73,7 @@ fun EncyclopediaScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf<NoteEntryType?>(null) }
     var showAddDialog by remember { mutableStateOf(false) }
+    var editingEntry by remember { mutableStateOf<NoteEntryEntity?>(null) }
 
     val visibleEntries = remember(entries, searchQuery, selectedFilter) {
         entries.filter { entry ->
@@ -135,7 +138,7 @@ fun EncyclopediaScreen(
             }
 
             Button(
-                onClick = { showAddDialog = true },
+                onClick = { editingEntry = null; showAddDialog = true },
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
                 modifier = Modifier.testTag("encyclopedia_add_button")
@@ -219,7 +222,8 @@ fun EncyclopediaScreen(
                 items(visibleEntries, key = { it.id }) { entry ->
                     EncyclopediaCard(
                         entry = entry,
-                        onDelete = { onDeleteEntry(entry.id) }
+                        onDelete = { onDeleteEntry(entry.id) },
+                        onEdit = { editingEntry = entry; showAddDialog = true }
                     )
                 }
             }
@@ -228,10 +232,17 @@ fun EncyclopediaScreen(
 
     if (showAddDialog) {
         AddGeneralEntryDialog(
-            onDismiss = { showAddDialog = false },
+            initialEntry = editingEntry,
+            onDismiss = { showAddDialog = false; editingEntry = null },
             onSave = { type, title, content ->
-                onAddEntry(type, title, content)
+                val current = editingEntry
+                if (current == null) {
+                    onAddEntry(type, title, content)
+                } else {
+                    onUpdateEntry(current.copy(entryType = type.name, title = title, content = content))
+                }
                 showAddDialog = false
+                editingEntry = null
             }
         )
     }
@@ -240,7 +251,8 @@ fun EncyclopediaScreen(
 @Composable
 private fun EncyclopediaCard(
     entry: NoteEntryEntity,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onEdit: () -> Unit
 ) {
     val ext = MirqatTheme.extended
     val type = runCatching { NoteEntryType.valueOf(entry.entryType) }.getOrDefault(NoteEntryType.BENEFIT)
@@ -281,13 +293,23 @@ private fun EncyclopediaCard(
                     )
                 }
 
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
-                    Icon(
-                        imageVector = Icons.Filled.DeleteOutline,
-                        contentDescription = "حذف البطاقة",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.Edit,
+                            contentDescription = "تعديل البطاقة",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            imageVector = Icons.Filled.DeleteOutline,
+                            contentDescription = "حذف البطاقة",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -309,16 +331,19 @@ private fun EncyclopediaCard(
 
 @Composable
 private fun AddGeneralEntryDialog(
+    initialEntry: NoteEntryEntity?,
     onDismiss: () -> Unit,
     onSave: (NoteEntryType, String, String) -> Unit
 ) {
-    var selectedType by remember { mutableStateOf(NoteEntryType.RULE) }
-    var title by remember { mutableStateOf("") }
-    var content by remember { mutableStateOf("") }
+    var selectedType by remember(initialEntry) {
+        mutableStateOf(runCatching { NoteEntryType.valueOf(initialEntry?.entryType.orEmpty()) }.getOrDefault(NoteEntryType.RULE))
+    }
+    var title by remember(initialEntry) { mutableStateOf(initialEntry?.title.orEmpty()) }
+    var content by remember(initialEntry) { mutableStateOf(initialEntry?.content.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("إضافة إلى الموسوعة العامة") },
+        title = { Text(if (initialEntry == null) "إضافة إلى الموسوعة العامة" else "تعديل بطاقة الموسوعة") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -351,7 +376,7 @@ private fun AddGeneralEntryDialog(
                 onClick = { onSave(selectedType, title, content) },
                 enabled = content.isNotBlank()
             ) {
-                Text("حفظ")
+                Text(if (initialEntry == null) "حفظ" else "حفظ التعديلات")
             }
         },
         dismissButton = {
