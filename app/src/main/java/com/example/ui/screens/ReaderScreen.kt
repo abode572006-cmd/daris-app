@@ -402,7 +402,31 @@ fun ReaderScreen(
                                             tint = ext.goldAccent
                                         )
                                     }
-       contentAlignment = Alignment.TopCenter
+                                }
+                            }
+                            }
+                            if (readerChromeVisible) HorizontalDivider(color = ext.paperBorder)
+
+                            // Content Area
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth()
+                                    .padding(18.dp)
+                            ) {
+                                if (pageViewMode == PageViewMode.ORIGINAL) {
+                                    if (pdfBitmap != null) {
+                                        val transformState = rememberTransformableState { zoomChange, panChange, _ ->
+                                            val nextZoom = (zoomScale * zoomChange).coerceIn(0.8f, 4f)
+                                            zoomScale = nextZoom
+                                            pdfPanOffset = if (nextZoom <= 1f) Offset.Zero else pdfPanOffset + panChange
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .verticalScroll(rememberScrollState())
+                                                .transformable(state = transformState),
+                                            contentAlignment = Alignment.TopCenter
                                         ) {
                                             Image(
                                                 bitmap = pdfBitmap!!.asImageBitmap(),
