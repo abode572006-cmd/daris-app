@@ -586,7 +586,7 @@ private fun BookQuizSessionScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        onSubmitReview(activeQuestion, 1, false)
+                                        onSubmitReview(activeQuestion, 1, isRight)
                                         selectedOption = null
                                         if (currentIndex < questions.lastIndex) currentIndex++ else currentIndex = 0
                                     },
