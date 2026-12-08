@@ -688,7 +688,8 @@ class MirqatViewModel @JvmOverloads constructor(
         val dueReviews = quizzes.count { it.nextReviewAt <= now }
         val rulesCount = notes.count { it.entryType == NoteEntryType.RULE.name }
         val totalFocus = logs.sumOf { it.focusMinutes }
-        val roundsDone = books.sumOf { it.completedRounds } + logs.sumOf { it.roundsCompleted }
+        // Completed rounds are already stored on each book; adding daily log totals would double-count them.
+        val roundsDone = books.sumOf { it.completedRounds }
 
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val timeGreeting = when {
