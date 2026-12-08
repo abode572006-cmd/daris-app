@@ -48,6 +48,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
@@ -804,6 +805,23 @@ private fun ManualQuizQuestionDialog(
                     label = { Text("الخيار الثالث (اختياري)") },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Text("حدد الإجابة الصحيحة:", style = MaterialTheme.typography.labelLarge)
+                listOf(opt1, opt2, opt3).forEachIndexed { index, option ->
+                    if (option.isNotBlank()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { correctIdx = index },
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = correctIdx == index,
+                                onClick = { correctIdx = index }
+                            )
+                            Text(option.trim(), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 OutlinedTextField(
                     value = explanation,
                     onValueChange = { explanation = it },
