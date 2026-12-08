@@ -175,7 +175,10 @@ fun ReaderScreen(
         }
     }
 
-    val currentPageObj = pages.find { it.pageNumber == book.currentPage }
+    // Index pages once so the overview, search and current-page lookup stay
+    // efficient for large imported books.
+    val pagesByNumber = remember(pages) { pages.associateBy { it.pageNumber } }
+    val currentPageObj = pagesByNumber[book.currentPage]
     val currentPageText = currentPageObj?.textContent.orEmpty()
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -754,7 +757,7 @@ fun ReaderScreen(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     items((1..book.totalPages.coerceAtLeast(1)).toList(), key = { it }) { pageNumber ->
-                        val pageText = pages.firstOrNull { it.pageNumber == pageNumber }?.textContent.orEmpty()
+                        val pageText = pagesByNumber[pageNumber]?.textContent.orEmpty()
                         Surface(
                             modifier = Modifier.fillMaxWidth()
                                 .clickable { onGoToPage(pageNumber); showPageOverviewDialog = false }
