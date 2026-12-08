@@ -45,6 +45,8 @@ import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -314,7 +316,6 @@ fun ReaderScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxWidth()
-                                    .clickable { readerChromeVisible = !readerChromeVisible }
                                     .padding(18.dp)
                             ) {
                                 if (pageViewMode == PageViewMode.ORIGINAL) {
@@ -411,6 +412,39 @@ fun ReaderScreen(
                                                 color = ext.readingInk
                                             )
                                         }
+                                    }
+                                }
+
+                                // Floating reader controls stay reachable without intercepting
+                                // PDF scrolling, zoom gestures, or text selection.
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(8.dp)
+                                        .clip(RoundedCornerShape(24.dp))
+                                        .background(ext.paperCard.copy(alpha = 0.94f))
+                                        .border(1.dp, ext.paperBorder, RoundedCornerShape(24.dp)),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    IconButton(
+                                        onClick = { readerChromeVisible = !readerChromeVisible },
+                                        modifier = Modifier.testTag("reader_toggle_chrome_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = if (readerChromeVisible) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                            contentDescription = if (readerChromeVisible) "إخفاء أدوات القراءة" else "إظهار أدوات القراءة",
+                                            tint = ext.goldAccent
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = { showAiPanel = !showAiPanel },
+                                        modifier = Modifier.testTag("reader_floating_ai_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.AutoAwesome,
+                                            contentDescription = if (showAiPanel) "إخفاء المساعد" else "إظهار المساعد",
+                                            tint = ext.goldAccent
+                                        )
                                     }
                                 }
                             }
