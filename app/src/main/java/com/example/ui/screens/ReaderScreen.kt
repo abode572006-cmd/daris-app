@@ -294,11 +294,13 @@ fun ReaderScreen(
                                         }) {
                                             Icon(Icons.Filled.ZoomIn, contentDescription = "تكبير")
                                         }
-                                        IconButton(onClick = {
-                                            zoomScale = 1f
-                                            pdfPanOffset = Offset.Zero
-                                        }) {
-                                            Icon(Icons.Filled.CenterFocusStrong, contentDescription = "ملاءمة الصفحة وإعادة الضبط")
+                                        TextButton(
+                                            onClick = {
+                                                zoomScale = 1f
+                                                pdfPanOffset = Offset.Zero
+                                            }
+                                        ) {
+                                            Text("ملاءمة")
                                         }
                                     } else {
                                         IconButton(onClick = { textFontSizeSp = (textFontSizeSp - 2f).coerceAtLeast(14f) }) {
