@@ -281,7 +281,9 @@ fun QuizzesScreen(
 
 private fun masteryPercent(quizzes: List<QuizQuestionEntity>): Int {
     if (quizzes.isEmpty()) return 0
-    val mastered = quizzes.count { it.lastCorrect == true || it.repetitions > 0 }
+    // A question is considered mastered only after at least two successful
+    // spaced-repetition reviews; one correct answer is not enough evidence.
+    val mastered = quizzes.count { it.lastCorrect == true && it.repetitions >= 2 }
     return ((mastered.toFloat() / quizzes.size) * 100).toInt()
 }
 
