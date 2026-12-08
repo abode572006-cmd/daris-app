@@ -82,7 +82,7 @@ fun MirqatAppRoot(viewModel: MirqatViewModel) {
     }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
+        contract = ActivityResultContracts.CreateDocument("application/zip")
     ) { uri ->
         if (uri != null) {
             viewModel.exportBackupToUri(uri)
@@ -273,10 +273,10 @@ fun MirqatAppRoot(viewModel: MirqatViewModel) {
                                     onSelectRoundLength = { viewModel.updateDefaultRoundLength(it) },
                                     onSelectDailyGoal = { viewModel.updateDailyPageGoal(it) },
                                     onExportBackup = {
-                                        exportBackupLauncher.launch("mirqat_backup.json")
+                                        exportBackupLauncher.launch("mirqat_backup.zip")
                                     },
                                     onImportBackup = {
-                                        importBackupLauncher.launch(arrayOf("application/json", "text/plain"))
+                                        importBackupLauncher.launch(arrayOf("application/zip", "application/octet-stream"))
                                     }
                                 )
                             }
