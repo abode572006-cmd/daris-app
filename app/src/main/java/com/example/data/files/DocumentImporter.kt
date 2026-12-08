@@ -99,6 +99,15 @@ class DocumentImporter(private val context: Context) {
         }
     }
 
+    fun deleteImportedFile(filePath: String?) {
+        if (filePath.isNullOrBlank()) return
+        val booksDir = File(context.filesDir, "books").canonicalFile
+        val candidate = File(filePath).canonicalFile
+        if (candidate.parentFile == booksDir && candidate.exists()) {
+            candidate.delete()
+        }
+    }
+
     private fun countPdfPages(file: File): Int {
         return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
             PdfRenderer(pfd).use { renderer ->
