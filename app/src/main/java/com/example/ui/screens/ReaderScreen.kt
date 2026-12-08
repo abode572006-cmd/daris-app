@@ -1090,6 +1090,10 @@ private fun BookNotesTabContent(
     modifier: Modifier = Modifier
 ) {
     val ext = MirqatTheme.extended
+    var showBookmarksOnly by remember { mutableStateOf(false) }
+    val visibleNotes = notes.filter {
+        !showBookmarksOnly || it.entryType == NoteEntryType.PIN.name
+    }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -1123,7 +1127,22 @@ private fun BookNotesTabContent(
             }
         }
 
-        if (notes.isEmpty()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !showBookmarksOnly,
+                onClick = { showBookmarksOnly = false },
+                label = { Text("الكل (${notes.size})") },
+                modifier = Modifier.testTag("notes_filter_all")
+            )
+            FilterChip(
+                selected = showBookmarksOnly,
+                onClick = { showBookmarksOnly = true },
+                label = { Text("الإشارات المرجعية (${notes.count { it.entryType == NoteEntryType.PIN.name }})") },
+                modifier = Modifier.testTag("notes_filter_bookmarks")
+            )
+        }
+
+        if (visibleNotes.isEmpty()) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1137,9 +1156,12 @@ private fun BookNotesTabContent(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(Icons.Filled.Bookmark, contentDescription = null, tint = ext.goldAccent, modifier = Modifier.size(40.dp))
-                    Text("لم تضف فوائد لهذا الكتاب بعد", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "أثناء القراءة يمكنك الضغط على «استنباط قاعدة» أو «إضافة ملاحظة» أو الحفظ المباشر من المساعد الذكي.",
+                        if (showBookmarksOnly) "لا توجد إشارات مرجعية لهذا الكتاب بعد" else "لم تضف فوائد لهذا الكتاب بعد",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        if (showBookmarksOnly) "يمكنك تثبيت أي صفحة أثناء القراءة لتظهر هنا." else "أثناء القراءة يمكنك الضغط على «استنباط قاعدة» أو «إضافة ملاحظة» أو الحفظ المباشر من المساعد الذكي.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1147,7 +1169,7 @@ private fun BookNotesTabContent(
             }
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                items(notes, key = { it.id }) { item ->
+                items(visibleNotes, key = { it.id }) { item ->
                     val type = runCatching { NoteEntryType.valueOf(item.entryType) }.getOrDefault(NoteEntryType.NOTE)
                     val icon = when (type) {
                         NoteEntryType.RULE -> Icons.Filled.Gavel
