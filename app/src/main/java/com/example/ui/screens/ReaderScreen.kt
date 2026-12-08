@@ -6,6 +6,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.rememberTransformableState
 import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.Arrangement
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.NoteAdd
 import androidx.compose.material.icons.filled.NoteAlt
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material.icons.filled.Visibility
@@ -154,6 +156,8 @@ fun ReaderScreen(
     var dialogPrefillContent by remember { mutableStateOf("") }
     var dialogTargetEncyclopedia by remember { mutableStateOf(false) }
     var showPageJumpDialog by remember { mutableStateOf(false) }
+    var showBookSearchDialog by remember { mutableStateOf(false) }
+    var bookSearchQuery by remember { mutableStateOf("") }
     var pageJumpInput by remember(book.currentPage) { mutableStateOf(book.currentPage.toString()) }
 
     // Load PDF page bitmap when viewing a PDF book
@@ -366,6 +370,15 @@ fun ReaderScreen(
                                             onClick = { textPaperMode = TextPaperMode.DARK },
                                             label = { Text("داكن", style = MaterialTheme.typography.labelSmall) }
                                         )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            bookSearchQuery = ""
+                                            showBookSearchDialog = true
+                                        },
+                                        modifier = Modifier.testTag("reader_book_search_button")
+                                    ) {
+                                        Icon(Icons.Filled.Search, contentDescription = "البحث في الكتاب")
                                     }
                                     IconButton(
                                         onClick = {
@@ -755,6 +768,66 @@ fun ReaderScreen(
         )
     }
 
+    if (showBookSearchDialog) {
+        val normalizedQuery = bookSearchQuery.trim()
+        val searchResults = remember(normalizedQuery, pages) {
+            if (normalizedQuery.length < 2) emptyList()
+            else pages.asSequence()
+                .filter { it.textContent.contains(normalizedQuery, ignoreCase = true) }
+                .sortedBy { it.pageNumber }
+                .take(100)
+                .toList()
+        }
+        AlertDialog(
+            onDismissRequest = { showBookSearchDialog = false },
+            title = { Text("البحث في الكتاب") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = bookSearchQuery,
+                        onValueChange = { bookSearchQuery = it },
+                        label = { Text("كلمة أو عبارة") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("reader_book_search_input")
+                    )
+                    when {
+                        normalizedQuery.length < 2 -> Text("اكتب حرفين على الأقل للبحث في النصوص المستخرجة.")
+                        searchResults.isEmpty() -> Text("لا توجد نتائج مطابقة في النص المتاح.")
+                        else -> {
+                            Text("النتائج: ${searchResults.size}${if (searchResults.size == 100) " (أول 100 نتيجة)" else ""}")
+                            LazyColumn(
+                                modifier = Modifier.height(300.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                items(searchResults, key = { it.pageNumber }) { result ->
+                                    val snippet = result.textContent
+                                        .replace(Regex("\\s+"), " ")
+                                        .let { text ->
+                                            val matchIndex = text.indexOf(normalizedQuery, ignoreCase = true)
+                                            val start = (matchIndex - 55).coerceAtLeast(0)
+                                            text.substring(start, (start + 150).coerceAtMost(text.length))
+                                        }
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth()
+                                            .clickable { onGoToPage(result.pageNumber); showBookSearchDialog = false }
+                                            .testTag("reader_search_result_${result.pageNumber}"),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        shape = RoundedCornerShape(10.dp)
+                                    ) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text("صفحة ${result.pageNumber}", fontWeight = FontWeight.Bold)
+                                            Text(snippet, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showBookSearchDialog = false }) { Text("إغلاق") } }
+        )
+    }
     dialogNoteType?.let { type ->
         AddBookNoteDialog(
             initialType = type,
