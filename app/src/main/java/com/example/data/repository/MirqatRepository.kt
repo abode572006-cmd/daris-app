@@ -75,15 +75,22 @@ class MirqatRepository(
         val payload = importer.importDocument(uri, roundLength, folderId).getOrElse {
             return Result.failure(it)
         }
-        val bookId = dao.insertBook(payload.book)
-        val pages = payload.pages.map { it.copy(bookId = bookId) }
-        if (pages.isNotEmpty()) {
-            dao.insertPages(pages)
+        return try {
+            val bookId = dao.insertBook(payload.book)
+            val pages = payload.pages.map { it.copy(bookId = bookId) }
+            if (pages.isNotEmpty()) dao.insertPages(pages)
+            Result.success(bookId)
+        } catch (error: Exception) {
+            importer.deleteImportedFile(payload.book.localFilePath)
+            throw error
         }
-        return Result.success(bookId)
     }
 
-    suspend fun deleteBook(bookId: Long) = dao.deleteBook(bookId)
+    suspend fun deleteBook(bookId: Long) {
+        val book = dao.getBookById(bookId) ?: return
+        dao.deleteBook(bookId)
+        importer.deleteImportedFile(book.localFilePath)
+    }
 
     suspend fun updateCurrentPage(bookId: Long, newPage: Int) {
         val book = dao.getBookById(bookId) ?: return
