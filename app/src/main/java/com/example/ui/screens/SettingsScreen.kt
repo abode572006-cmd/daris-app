@@ -447,7 +447,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Backup & Restore JSON
+            // Backup & Restore ZIP
             Surface(
                 modifier = Modifier
                     .weight(1f)
@@ -461,7 +461,7 @@ fun SettingsScreen(
                 ) {
                     Text("النسخ الاحتياطي والاستعادة", style = MaterialTheme.typography.titleLarge)
                     Text(
-                        "احتفظ بنسخة احتياطية كاملة بصيغة JSON تضم الكتب والمجلدات والفوائد والقواعد والاختبارات وسجل الإنجاز على جهازك.",
+                        "احتفظ بأرشيف ZIP يضم بيانات مِرقاة وملفات الكتب المستوردة نفسها، ويمكنك نقله إلى جهاز آخر ثم استعادته.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -478,7 +478,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Filled.Download, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("تصدير نسخة احتياطية (JSON)")
+                        Text("تصدير نسخة احتياطية كاملة (ZIP)")
                     }
 
                     OutlinedButton(
@@ -491,7 +491,7 @@ fun SettingsScreen(
                     ) {
                         Icon(Icons.Filled.Upload, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("استيراد نسخة احتياطية (JSON)")
+                        Text("استيراد نسخة احتياطية كاملة (ZIP)")
                     }
                 }
             }
